@@ -33,7 +33,7 @@ An offline password manager for the desktop, written in Python with Tkinter, SQL
 | **Encryption** | Fernet (AES-128-CBC with HMAC-SHA256), key from PBKDF2-HMAC-SHA256 with 600,000 iterations |
 | **Tests** | 88, with the standard `unittest` runner |
 | **Tested on** | Windows with Python 3.12.15 for this update, Windows 11 with Python 3.14 for the preceding build |
-| **Version** | 2.0.0, see the [changelog](CHANGELOG.md) |
+| **Version** | 2.1.0, see the [changelog](CHANGELOG.md) |
 | **License** | MIT |
 
 ## The desktop app
@@ -111,6 +111,10 @@ flowchart LR
 ## Run it
 
 You need Python 3.11 or newer with Tkinter, which the python.org installer includes.
+
+**On Windows:** download `PassKey-2.1.0-windows.zip` from the [latest release](https://github.com/LiriothTeltanion/PassKey-Desktop/releases/latest), extract it and open `run_gui.bat`. The first start needs an internet connection once, to install three Python packages.
+
+**From source:**
 
 ```powershell
 git clone https://github.com/LiriothTeltanion/PassKey-Desktop.git

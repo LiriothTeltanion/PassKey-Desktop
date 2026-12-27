@@ -13,7 +13,7 @@ This package contains:
 - audit: Read-only audit reports and security analysis
 """
 
-__version__ = "2.0.0"
+__version__ = "2.1.0"
 __all__ = [
     "crypto",
     "security",
