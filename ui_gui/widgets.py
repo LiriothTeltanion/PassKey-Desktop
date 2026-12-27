@@ -32,6 +32,7 @@ from core.storage import (
     update_credential,
 )
 from core.utils import (
+    MIN_MASTER_PASSWORD_LENGTH,
     get_db_path,
     get_log_file_path,
     get_project_root,
@@ -85,7 +86,8 @@ class AuthDialog(GlassDialog):
         ttk.Label(form, text="PASSKEY  ·  OFFLINE VAULT", style="Eyebrow.TLabel").pack(anchor=tk.W)
         ttk.Label(form, text="Create your vault" if creating else "Unlock your vault",
                   style="Display.TLabel").pack(anchor=tk.W, pady=(px(4), 0))
-        hint = ("Choose a master password of at least 12 characters. It cannot be recovered."
+        hint = (f"Use at least {MIN_MASTER_PASSWORD_LENGTH} characters. "
+                "Keep your master password safe. It cannot be recovered."
                 if creating else reason or "Enter your master password to open this local vault.")
         ttk.Label(form, text=hint, style="Hint.TLabel", wraplength=px(330), justify=tk.LEFT).pack(
             anchor=tk.W, pady=(px(2), px(16)))
@@ -105,8 +107,6 @@ class AuthDialog(GlassDialog):
         if creating:
             self.strength_meter = StrengthMeter(form, style_mgr)
             self.strength_meter.pack(fill=tk.X, pady=(px(8), 0))
-            self.password_var.trace_add(
-                "write", lambda *args: self.strength_meter.update_strength(self.password_var.get()))
 
         # Reserve the line, so the window does not jump when a message appears.
         self.status_label = ttk.Label(form, style="Error.TLabel", wraplength=px(330), justify=tk.LEFT)
@@ -119,13 +119,33 @@ class AuthDialog(GlassDialog):
         self.submit_button.pack(side=tk.LEFT, fill=tk.X, expand=True)
         self.cancel_button = ttk.Button(actions, text="Quit", command=self._on_cancel)
         self.cancel_button.pack(side=tk.RIGHT, padx=(px(10), 0))
+        if creating:
+            self.password_var.trace_add("write", self._setup_progress)
+            self._setup_progress()
         self.present(focus=self.password_entry)
+
+    def _setup_progress(self, *args: str) -> None:
+        """Explain the setup requirement without changing the generator's ratings."""
+        value = self.password_var.get()
+        remaining = MIN_MASTER_PASSWORD_LENGTH - len(value)
+        meter = self.strength_meter
+        self.submit_button.state(["disabled" if remaining > 0 else "!disabled"])
+        if remaining > 0:
+            # Clear the segments as well as the old advice if the user backspaces.
+            meter.update_strength("")
+            noun = "character" if remaining == 1 else "characters"
+            meter.strength_label.configure(
+                text=f"Add {remaining} more {noun}" if value else "Password length")
+            meter.entropy_label.configure(text=f"{len(value)} / {MIN_MASTER_PASSWORD_LENGTH}")
+        else:
+            meter.update_strength(value)
+        meter.strength_label.configure(foreground=self.style_mgr.get_colors()["fg"])
     
     def _field(self, label: str, variable: tk.StringVar) -> ttk.Entry:
         """Adds a masked field with its label."""
         px = self.style_mgr.px
         ttk.Label(self.body, text=label, style="Field.TLabel").pack(anchor=tk.W)
-        entry = ttk.Entry(self.body, textvariable=variable, show="*", width=36,
+        entry = ttk.Entry(self.body, textvariable=variable, show="*", width=36, exportselection=False,
                           font=self.style_mgr.get_font("monospace"))
         entry.pack(fill=tk.X, pady=(px(5), px(9)))
         entry.bind("<Return>", lambda event: self._on_ok())
@@ -164,12 +184,16 @@ class AuthDialog(GlassDialog):
             self._say("Enter your master password.")
             return
         if self.mode == "init":
+            # Enter can submit a field directly, independently of button state.
+            if len(password) < MIN_MASTER_PASSWORD_LENGTH:
+                self.password_entry.focus_set()
+                return
             if password != self.confirm_var.get():
                 self._say("The passwords do not match.")
                 self.confirm_entry.focus_set()
                 return
             strength, entropy, _ = validate_password_strength(password)
-            if len(password) >= 12 and 36 <= entropy < 50 and not messagebox.askyesno(
+            if 36 <= entropy < 50 and not messagebox.askyesno(
                     "Use this password?", f"It rates {strength} ({entropy} bits). A longer one is safer.",
                     parent=self, accept="Use it"):
                 return

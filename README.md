@@ -31,12 +31,26 @@ An offline password manager for the desktop, written in Python with Tkinter, SQL
 | **What it is** | A local password vault with a desktop app and a CLI |
 | **Built with** | Python 3.11+, Tkinter/ttk, SQLite, `cryptography` |
 | **Encryption** | Fernet (AES-128-CBC with HMAC-SHA256), key from PBKDF2-HMAC-SHA256 with 600,000 iterations |
-| **Tests** | 84, with the standard `unittest` runner |
-| **Tested on** | Windows 11 with Python 3.14 |
+| **Tests** | 88, with the standard `unittest` runner |
+| **Tested on** | Windows with Python 3.12.15 for this update, Windows 11 with Python 3.14 for the preceding build |
 | **Version** | 2.0.0, see the [changelog](CHANGELOG.md) |
 | **License** | MIT |
 
 ## The desktop app
+
+![PassKey desktop with eight fictional entries, a masked detail panel, selection actions and the auto-lock clock](docs/screenshots/workspace-actions.png)
+
+Select one or more entries and choose **Toggle favorite**. Each selected entry switches its own star on or off. **Show all** clears the filters and keeps the sort order. **Diagnostics** opens from the same action row.
+
+| Create a vault | Browse in read-only mode |
+| --- | --- |
+| ![A nine-character sample needs three more characters before the setup button becomes available](docs/screenshots/setup-length.png) | ![In a narrow window the status reads Read-only and the edit, favorite and delete buttons are disabled](docs/screenshots/browse-only.png) |
+
+Setup shows the length requirement before estimating strength. Deleting characters clears the previous rating. Unlocking still checks the supplied value against the existing vault. The release keeps [the high-contrast layout at 150% scaling](docs/screenshots/actions-contrast.png).
+
+The views above were captured from native Windows widgets with fictional metadata and a fixed countdown for illustration.
+
+### Unlock, edit and review
 
 | Unlock | Add an entry |
 | --- | --- |

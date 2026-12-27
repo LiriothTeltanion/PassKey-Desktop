@@ -253,7 +253,7 @@ class PassKeyApp:
         self.favorite_button = ttk.Button(filters, text="☆  Favorites", command=self._toggle_favorites,
                                           style="Quiet.TButton")
         self.favorite_button.grid(row=1, column=3, sticky="ns", padx=(0, px(8)))
-        self.reset_button = ttk.Button(filters, text="Reset", command=self._show_all,
+        self.reset_button = ttk.Button(filters, text="Show all", command=self._show_all,
                                        style="Quiet.TButton")
         self.reset_button.grid(row=1, column=4, sticky="ns")
 
@@ -332,6 +332,12 @@ class PassKeyApp:
                                 style="Danger.TButton" if title == "Delete" else "Quiet.TButton")
             button.pack(side=tk.LEFT, padx=(0, px(8)))
             self.selection_buttons.append(button)
+        self.favorite_action = ttk.Button(footer, text="Toggle favorite", style="Quiet.TButton",
+                                          command=self._on_toggle_favorite)
+        self.favorite_action.pack(side=tk.LEFT, before=self.selection_buttons[-1], padx=(0, px(8)))
+        self.diagnostics_action = ttk.Button(footer, text="Diagnostics", style="Quiet.TButton",
+                                             command=self._on_diagnostics)
+        self.diagnostics_action.pack(side=tk.RIGHT, padx=(px(8), 0))
         self.selection_label = ttk.Label(footer, style="Small.TLabel")
         self.selection_label.pack(side=tk.RIGHT)
 
@@ -458,6 +464,7 @@ class PassKeyApp:
         count = len(selected)
         writable = self._writable()
         self.add_button.configure(state="normal" if writable else "disabled")
+        self.favorite_action.state(["!disabled" if count and writable else "disabled"])
         self.selection_label.configure(text=f"{count} selected" if count else "")
         for button, allowed in zip(self.selection_buttons,
                                    (count == 1, writable and count == 1, writable and count > 0)):
@@ -577,7 +584,7 @@ class PassKeyApp:
         self.table.selection_set([item for item in self.table.get_children()
                                   if int(self.table.item(item, "values")[0]) in selected])
         self._update_filter_dropdowns()
-        self._update_status(f"{len(credentials)} credential" + ("" if len(credentials) == 1 else "s"))
+        self._update_status()
 
     def _filter_options(self) -> dict[str, str | bool | None]:
         """Translate current UI controls to the existing list filters."""
@@ -617,7 +624,7 @@ class PassKeyApp:
                     "Add your first credential. Its password is encrypted before it is saved.")
             if (self.favorites_only and not self.search_var.get().strip()
                     and self.category_var.get() == "All" and self.tag_var.get() == "All"):
-                hint = "No favorites yet. Reset filters to see all items."
+                hint = "No favorites yet. Choose Show all to clear the filters."
             if not filtered and self.config.get("read_only_mode", False):
                 hint = "Read-only mode is on."
             self.empty_title.configure(text=title)
@@ -1201,7 +1208,8 @@ class PassKeyApp:
         else:
             if is_vault_unlocked():
                 count = len(self.credentials_cache)
-                status_text = f"{count} credential{'' if count == 1 else 's'}"
+                mode = "Read-only" if self.config.get("read_only_mode", False) else "Unlocked"
+                status_text = f"{mode}   ·   {count} credential{'' if count == 1 else 's'}"
             else:
                 status_text = "Locked"
         

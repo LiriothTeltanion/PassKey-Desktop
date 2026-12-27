@@ -6,6 +6,7 @@ from unittest.mock import Mock, patch
 
 from core import storage
 from core.generator import passphrase_strength
+from core.utils import MIN_MASTER_PASSWORD_LENGTH
 from tests.test_vault_safety import MASTER, VaultCase
 from ui_gui import clipboard, gui_app as gui, messages
 from ui_gui.details import MASK, NOTES_WARNING
@@ -110,6 +111,40 @@ class DetailPanelTests(InterfaceCase):
 
 
 class FeedbackTests(InterfaceCase):
+    def test_batch_favorites_and_read_only_feedback(self) -> None:
+        app = self.app
+        app.table.selection_set(app.table.get_children())
+        self.root.update()
+        with patch.object(gui, "toggle_favorite", return_value=(True, "")) as action:
+            app.favorite_action.invoke()
+            self.assertCountEqual([call.args[0] for call in action.call_args_list],
+                                  [self.first, self.second])
+            action.reset_mock()
+            app.config["read_only_mode"] = True
+            app._refresh_table()
+            self.root.update()
+            self.assertIn("Read-only", app.status_label.cget("text"))
+            self.assertTrue(app.favorite_action.instate(["disabled"]))
+            app.favorite_action.invoke()
+            action.assert_not_called()
+        with patch.object(gui, "DiagnosticsDialog") as dialog, \
+                patch.object(self.root, "wait_window") as wait:
+            app.diagnostics_action.invoke()
+            dialog.assert_called_once_with(self.root, app.style_mgr)
+            wait.assert_called_once_with(dialog.return_value)
+
+    def test_action_row_still_fits_next_to_the_detail_panel(self) -> None:
+        self.select(self.first)
+        scale = self.app.style_mgr.px
+        for width in (780, 1000, 1180):
+            self.root.geometry(f"{scale(width)}x{scale(610)}")
+            self.root.update()
+            button = self.app.diagnostics_action
+            self.assertTrue(button.winfo_ismapped())
+            self.assertEqual(button.winfo_reqwidth(), button.winfo_width())
+            self.assertEqual(self.app.favorite_action.winfo_reqwidth(),
+                             self.app.favorite_action.winfo_width())
+
     def test_copy_shows_a_countdown_that_ends_with_the_copy(self) -> None:
         self.select(self.first)
         with patch.object(clipboard.time, "monotonic", return_value=100.0) as now:
@@ -160,6 +195,37 @@ class FeedbackTests(InterfaceCase):
 
 
 class FormTests(InterfaceCase):
+    def test_creation_counts_before_rating_and_forgets_the_previous_score(self) -> None:
+        dialog = AuthDialog(self.root, self.app.style_mgr, "init")
+        meter = dialog.strength_meter
+        self.assertTrue(dialog.submit_button.instate(["disabled"]))
+        for field in (dialog.password_entry, dialog.confirm_entry):
+            self.assertFalse(field.tk.getboolean(field.cget("exportselection")))
+        dialog.password_var.set(SECRET)
+        self.assertIn("bits", meter.entropy_label.cget("text"))
+        self.assertFalse(dialog.submit_button.instate(["disabled"]))
+        short = "x" * (MIN_MASTER_PASSWORD_LENGTH - 1)
+        dialog.password_var.set(short)
+        dialog.confirm_var.set(short)
+        self.assertEqual(meter.strength_label.cget("text"), "Add 1 more character")
+        self.assertNotIn("bits", meter.entropy_label.cget("text"))
+        self.assertFalse(meter.feedback_label.winfo_manager())
+        with patch("ui_gui.widgets.initialize_vault") as initialize:
+            dialog.submit_button.invoke()
+            dialog._on_ok()
+            initialize.assert_not_called()
+        dialog.destroy()
+
+    def test_short_unlock_attempt_still_reaches_the_existing_validator(self) -> None:
+        dialog = AuthDialog(self.root, self.app.style_mgr, "unlock")
+        dialog.password_var.set("short")
+        self.assertIsNone(dialog.strength_meter)
+        with patch("ui_gui.widgets.unlock_vault", return_value=(False, "Try again")) as unlock:
+            dialog.submit_button.invoke()
+            unlock.assert_called_once_with("short")
+        self.assertEqual(dialog.password_var.get(), "")
+        dialog.destroy()
+
     def test_missing_fields_are_explained_inside_the_form(self) -> None:
         dialog = AddEditDialog(self.root, self.app.style_mgr)
         dialog._on_save()
