@@ -3,9 +3,11 @@
 ## Unreleased
 
 ### Added
+- Selection actions for one or more favorites and a direct Diagnostics button. The footer displays read-only mode while keeping the clipboard and auto-lock countdowns available.
 - Vault health in the desktop app (`Ctrl+H`): a score, weak and reused counts, and what to change first. Press Enter to edit the selected entry.
 
 ### Fixed
+- Setup now counts the characters still needed before showing a strength estimate. A short password could receive a positive rating even though vault creation would reject it. Existing users can still try to unlock a vault regardless of the input length.
 - The health score could never pass 50 out of 100, so strong and unique passwords were still rated Fair. It now reaches 100, and the number of saved entries no longer counts. The factor names in the CLI report changed.
 
 ## 2.0.0 · 2026-12-27
