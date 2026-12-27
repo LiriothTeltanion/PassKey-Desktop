@@ -46,6 +46,7 @@ from .glass import (
     dress_window,
     enable_dpi_awareness,
 )
+from .health import HealthDialog
 from .widgets import (
     AuthDialog,
     AddEditDialog,
@@ -61,6 +62,7 @@ SHORTCUTS = (
     ("Add credential", "Ctrl+N"), ("Edit the selected one", "Ctrl+E"), ("Delete, in the list", "Del"),
     ("Show details", "Enter"), ("Copy password, in the list", "Ctrl+C"), ("Row actions", "Shift+F10"),
     ("Search", "Ctrl+F"), ("Clear every filter, in search", "Esc"), ("Password generator", "Ctrl+G"),
+    ("Vault health", "Ctrl+H"),
     ("Backup and restore", "Ctrl+B"), ("Settings", "Ctrl+,"), ("Lock vault", "Ctrl+L"),
     ("Refresh", "F5"), ("Open this menu", "F10"),
 )
@@ -181,6 +183,7 @@ class PassKeyApp:
             ("Show all", self._show_all, ""), ("Show favorites", self._show_favorites, ""),
             ("Refresh", self._refresh_table, "F5"), None,
             ("Password generator", self._on_generator, "Ctrl+G"),
+            ("Vault health", self._on_health, "Ctrl+H"),
             ("Backup and restore", self._on_backup_restore, "Ctrl+B"),
             ("Settings", self._on_settings, "Ctrl+,"), ("Diagnostics", self._on_diagnostics, ""), None,
             ("Keyboard shortcuts", self._on_shortcuts, "F1"), ("About PassKey", self._on_about, ""), None,
@@ -216,7 +219,8 @@ class PassKeyApp:
         self.menu_button = ttk.Button(header, text="Menu", command=self._open_menu)
         self.menu_button.pack(side=tk.RIGHT, padx=(px(8), 0))
         ttk.Button(header, text="Lock", command=self._on_lock).pack(side=tk.RIGHT, padx=(px(8), 0))
-        ttk.Button(header, text="Generator", command=self._on_generator).pack(side=tk.RIGHT)
+        ttk.Button(header, text="Generator", command=self._on_generator).pack(side=tk.RIGHT, padx=(px(8), 0))
+        ttk.Button(header, text="Health", command=self._on_health).pack(side=tk.RIGHT)
 
     def _build_search_filters(self, parent: ttk.Frame) -> None:
         """Line up labels and fields. The search box absorbs extra width."""
@@ -231,6 +235,8 @@ class PassKeyApp:
         self.search_entry = ttk.Entry(filters, textvariable=self.search_var, width=8,
                                       style="Vault.TEntry", font=self.style_mgr.get_font())
         self.search_entry.grid(row=1, column=0, sticky="nsew", padx=(0, px(10)))
+        # Text fields use Ctrl+H as Backspace, so the search box handles it first.
+        self.search_entry.bind("<Control-h>", lambda event: self._on_health())
         self.search_entry.bind("<Escape>", lambda event: self._show_all())
         self.search_entry.bind("<Return>", lambda event: self._focus_results())
         self.search_entry.bind("<Down>", lambda event: self._focus_results())
@@ -500,6 +506,8 @@ class PassKeyApp:
         self.root.bind("<Control-comma>", lambda e: self._on_settings())
         self.root.bind("<Control-l>", lambda e: self._on_lock())
         self.root.bind("<Control-L>", lambda e: self._on_lock())
+        self.root.bind("<Control-h>", lambda e: self._on_health())
+        self.root.bind("<Control-H>", lambda e: self._on_health())
         self.root.bind("<Control-g>", lambda e: self._on_generator())
         self.root.bind("<Control-G>", lambda e: self._on_generator())
         self.root.bind("<F5>", lambda e: self._refresh_table())
@@ -1077,6 +1085,18 @@ class PassKeyApp:
             dialog = GeneratorDialog(self.root, self.style_mgr, self._copy_password)
             self.root.wait_window(dialog)
     
+    def _on_health(self) -> str:
+        """Reviews strength and reuse, then opens the item to change."""
+        if is_vault_unlocked():
+            dialog = HealthDialog(self.root, self.style_mgr,
+                                  editable=not self.config.get("read_only_mode", False))
+            self.root.wait_window(dialog)
+            if dialog.result is not None and is_vault_unlocked():
+                self._edit_credential_by_id(dialog.result)
+                if is_vault_unlocked():
+                    self._refresh_table()
+        return "break"
+
     def _on_shortcuts(self) -> None:
         """Lists every keyboard shortcut."""
         px = self.style_mgr.px

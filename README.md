@@ -31,7 +31,7 @@ An offline password manager for the desktop, written in Python with Tkinter, SQL
 | **What it is** | A local password vault with a desktop app and a CLI |
 | **Built with** | Python 3.11+, Tkinter/ttk, SQLite, `cryptography` |
 | **Encryption** | Fernet (AES-128-CBC with HMAC-SHA256), key from PBKDF2-HMAC-SHA256 with 600,000 iterations |
-| **Tests** | 70, with the standard `unittest` runner |
+| **Tests** | 84, with the standard `unittest` runner |
 | **Tested on** | Windows 11 with Python 3.14 |
 | **Version** | 2.0.0, see the [changelog](CHANGELOG.md) |
 | **License** | MIT |
@@ -42,10 +42,13 @@ An offline password manager for the desktop, written in Python with Tkinter, SQL
 | --- | --- |
 | ![Unlock window with a glass vault dial and a rejected master password explained next to the field](docs/screenshots/unlock.png) | ![Form with a password generator, strength meter and a warning that notes are saved as plain text](docs/screenshots/add.png) |
 
+![Vault health window: a score of 84, one weak and two reused passwords, and the list of what to change first](docs/screenshots/health.png)
+
 - **Find it fast.** Search by text, category, tag or favorites, and sort by any column.
-- **Passwords stay hidden.** The app decrypts one only when you show it, copy it or open its edit form.
+- **Passwords stay hidden.** The app decrypts one when you show it, copy it or open its edit form. The health check reads them all, only when you open it.
 - **You can see what is about to happen.** Countdowns show when the clipboard will be cleared and when the vault will lock.
 - **Generator with an honest meter.** A passphrase is rated by its number of random choices, not by its length.
+- **Vault health.** `Ctrl+H` scores strength and reuse on your computer and lists what to change first.
 - **Encrypted backups.** Export the vault to one file, then merge or replace it later.
 - **Made for the keyboard.** Every action has a key or a focusable control. Press `F1` for the list.
 - **Readable.** Dark, light and high-contrast themes, checked for text contrast, with layouts for 125-150 % scaling and small windows.

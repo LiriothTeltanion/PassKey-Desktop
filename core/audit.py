@@ -29,6 +29,11 @@ from .utils import validate_password_strength
 
 logger = logging.getLogger(__name__)
 
+# Estimated bits below which a password counts as weak.
+WEAK_ENTROPY = 50
+# Extra bits past this point do not offset a weak password elsewhere.
+FULL_ENTROPY = 80
+
 
 # ============================================================================
 # VAULT STATISTICS
@@ -129,7 +134,7 @@ def analyze_password_strength(require_unlocked: bool = True) -> Dict[str, Any]:
         analyzed_count += 1
         
         # Flag weak passwords
-        if entropy < 50:  # Threshold for "weak"
+        if entropy < WEAK_ENTROPY:
             weak_passwords.append({
                 "id": cred['id'],
                 "service_name": cred['service_name'],
@@ -216,22 +221,72 @@ def detect_password_reuse(require_unlocked: bool = True) -> Dict[str, Any]:
 # SECURITY HEALTH SCORE
 # ============================================================================
 
+def find_password_issues() -> Dict[str, Any]:
+    """
+    Lists the credentials whose password is weak or shared, most urgent first.
+
+    Returns:
+        dict with keys:
+        - analyzed: int (passwords that could be read)
+        - average_strength: float (0-1, each password capped at 80 bits)
+        - issues: list of dicts {id, service_name, strength, entropy, weak, shared_with}
+
+    Passwords are compared in memory during this call. Only labels, counts and
+    service names are returned.
+    """
+    if not is_vault_unlocked():
+        return {"analyzed": 0, "average_strength": 0.0, "issues": []}
+
+    items: List[Dict[str, Any]] = []
+    groups: Dict[str, List[Dict[str, Any]]] = {}
+    for cred in Credentials.get_all():
+        success, _, decrypted = get_credential(cred['id'], decrypt=True)
+        password = (decrypted or {}).get('password', '') if success else ''
+        if not password:
+            continue
+        strength, entropy, _ = validate_password_strength(password)
+        item = {
+            "id": cred['id'],
+            "service_name": cred['service_name'],
+            "strength": strength,
+            "entropy": entropy,
+            "weak": entropy < WEAK_ENTROPY,
+            "shared_with": [],
+        }
+        items.append(item)
+        groups.setdefault(password, []).append(item)
+
+    for group in groups.values():
+        for item in group:
+            item["shared_with"] = [other["service_name"] for other in group if other is not item]
+
+    issues = [item for item in items if item["weak"] or item["shared_with"]]
+    issues.sort(key=lambda item: (not (item["weak"] and item["shared_with"]),
+                                  not item["shared_with"], item["entropy"]))
+    capped = sum(min(item["entropy"], FULL_ENTROPY) for item in items)
+    strength = capped / (len(items) * FULL_ENTROPY) if items else 0.0
+    return {"analyzed": len(items), "average_strength": strength, "issues": issues}
+
+
 def calculate_security_health_score() -> Dict[str, Any]:
     """
     Calculates an overall security health score for the vault.
-    
+
     Returns:
         dict with keys:
         - score: int (0-100, higher is better)
         - factors: dict {factor_name: points}
         - recommendations: list of str (improvement suggestions)
-    
+        - analyzed: int (passwords included in the score)
+        - issues: list (see find_password_issues)
+
     Scoring factors:
-    - Average password entropy (0-40 points)
-    - Password reuse penalty (-5 points per reused password)
-    - Weak password penalty (-2 points per weak password)
-    - Vault size bonus (+10 points if > 10 credentials, capped at 20)
-    
+    - Average password strength (0-40 points, each password capped at 80 bits)
+    - Share of items with a password of their own (0-35 points)
+    - Share of items that are not weak (0-25 points)
+
+    The number of saved items does not change the score.
+
     Requires:
         Vault must be unlocked for full analysis.
     """
@@ -241,72 +296,46 @@ def calculate_security_health_score() -> Dict[str, Any]:
             "score": 0,
             "factors": {},
             "recommendations": ["Unlock vault to analyze security health."],
+            "analyzed": 0,
+            "issues": [],
         }
-    
-    factors = {}
+
+    review = find_password_issues()
+    analyzed, issues = review["analyzed"], review["issues"]
+    if not analyzed:
+        return {
+            "score": 0,
+            "factors": {},
+            "recommendations": ["Add a credential to get a score."],
+            "analyzed": 0,
+            "issues": [],
+        }
+
+    shared = sum(1 for item in issues if item["shared_with"])
+    weak = sum(1 for item in issues if item["weak"])
+    factors = {
+        "password_strength": int(review["average_strength"] * 40),
+        "unique_passwords": int((analyzed - shared) / analyzed * 35),
+        "no_weak_passwords": int((analyzed - weak) / analyzed * 25),
+    }
+    score = sum(factors.values())
+
     recommendations = []
-    
-    # Analyze password strength
-    strength_analysis = analyze_password_strength()
-    avg_entropy = strength_analysis.get('average_entropy', 0)
-    weak_passwords = strength_analysis.get('weak_passwords', [])
-    
-    # Detect password reuse
-    reuse_analysis = detect_password_reuse()
-    reused_count = reuse_analysis.get('reused_count', 0)
-    
-    # Vault stats
-    stats = get_vault_stats()
-    total_creds = stats['total_credentials']
-    
-    # Scoring
-    # Factor 1: Average entropy (0-40 points, capped at entropy 80)
-    entropy_score = min(int((avg_entropy / 80) * 40), 40)
-    factors['average_entropy'] = entropy_score
-    
-    # Factor 2: Password reuse penalty (-5 per reused)
-    reuse_penalty = min(reused_count * 5, 30)  # Cap at -30
-    factors['password_reuse_penalty'] = -reuse_penalty
-    
-    # Factor 3: Weak password penalty (-2 per weak)
-    weak_penalty = min(len(weak_passwords) * 2, 20)  # Cap at -20
-    factors['weak_password_penalty'] = -weak_penalty
-    
-    # Factor 4: Vault size bonus (+10 if > 10 creds, capped at 20)
-    size_bonus = min(max(total_creds - 10, 0), 10)
-    factors['vault_size_bonus'] = size_bonus
-    
-    # Total score (capped at 0-100)
-    score = entropy_score - reuse_penalty - weak_penalty + size_bonus
-    score = max(0, min(score, 100))
-    
-    # Recommendations
-    if avg_entropy < 50:
-        recommendations.append("Improve password strength (use longer, more complex passwords).")
-    if reused_count > 0:
-        recommendations.append(f"Eliminate password reuse ({reused_count} passwords reused).")
-    if len(weak_passwords) > 0:
-        recommendations.append(f"Strengthen weak passwords ({len(weak_passwords)} weak passwords found).")
-    if total_creds < 10:
-        recommendations.append("Add more credentials to the vault (demonstrates regular use).")
-    
-    if score >= 80:
-        recommendations.append("Excellent security posture! Keep it up.")
-    elif score >= 60:
-        recommendations.append("Good security. Consider addressing weak passwords and reuse.")
-    elif score >= 40:
-        recommendations.append("Fair security. Prioritize strengthening passwords and eliminating reuse.")
-    else:
-        recommendations.append("Poor security. Immediate action required to improve password quality.")
-    
-    result = {
+    if shared:
+        recommendations.append(f"Give every service its own password ({shared} items share one).")
+    if weak:
+        recommendations.append(f"Replace weak passwords ({weak} found).")
+    if not recommendations:
+        recommendations.append("No weak or reused passwords found.")
+
+    logger.info("Security health score calculated.")
+    return {
         "score": score,
         "factors": factors,
         "recommendations": recommendations,
+        "analyzed": analyzed,
+        "issues": issues,
     }
-    
-    logger.info(f"Security health score calculated: {score}/100.")
-    return result
 
 
 # ============================================================================
