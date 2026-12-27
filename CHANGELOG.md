@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- Vault health in the desktop app (`Ctrl+H`): a score, weak and reused counts, and what to change first. Press Enter to edit the selected entry.
+
+### Fixed
+- The health score could never pass 50 out of 100, so strong and unique passwords were still rated Fair. It now reaches 100, and the number of saved entries no longer counts. The factor names in the CLI report changed.
+
 ## 2.0.0 · 2026-12-27
 
 ### Security
