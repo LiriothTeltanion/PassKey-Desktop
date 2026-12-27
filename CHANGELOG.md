@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2.1.0 · 2026-12-27
 
 ### Added
 - Selection actions for one or more favorites and a direct Diagnostics button. The footer displays read-only mode while keeping the clipboard and auto-lock countdowns available.
