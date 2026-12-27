@@ -1,0 +1,28 @@
+# Runtime data created by the application. A vault never belongs in Git.
+data/
+logs/
+*.db
+*.db-shm
+*.db-wal
+*.pkbak
+
+# Python bytecode and caches
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Local environments and secrets
+.venv/
+venv/
+.env
+.env.*
+!.env.example
+
+# Editors and operating system
+.vscode/
+.idea/
+Thumbs.db
+desktop.ini
+
+# Local notes
+*.local.md
