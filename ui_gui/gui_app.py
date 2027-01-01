@@ -47,6 +47,7 @@ from .glass import (
     enable_dpi_awareness,
 )
 from .health import HealthDialog
+from .icons import action_icon, service_icon
 from .widgets import (
     AuthDialog,
     AddEditDialog,
@@ -202,33 +203,63 @@ class PassKeyApp:
             self.context_menu.add_command(label=label, command=command, accelerator=key)
 
     def _build_toolbar(self) -> None:
-        """Keep frequent actions visible, with the rest in the menu."""
+        """Keep frequent actions in responsive glass groups, with the rest in the menu."""
         px = self.style_mgr.px
-        card = GlassCard(self.root, self.style_mgr, pad=12)
-        card.pack(fill=tk.X, padx=px(16), pady=(px(16), 0))
-        header = card.body
-        VaultDial(header, self.style_mgr).pack(side=tk.LEFT)
+        self.header_card = GlassCard(self.root, self.style_mgr, pad=11, accent_top="accent")
+        self.header_card.pack(fill=tk.X, padx=px(16), pady=(px(16), 0))
+        header = self.header_card.body
+
+        self.vault_dial = VaultDial(header, self.style_mgr, size=54)
+        self.vault_dial.pack(side=tk.LEFT)
+
         brand = ttk.Frame(header)
-        brand.pack(side=tk.LEFT, padx=px(12))
-        ttk.Label(brand, text="PASSKEY  ·  OFFLINE", style="Eyebrow.TLabel").pack(anchor=tk.W)
+        brand.pack(side=tk.LEFT, padx=(px(12), px(8)))
+        eyebrow_row = ttk.Frame(brand)
+        eyebrow_row.pack(anchor=tk.W)
+        ttk.Label(eyebrow_row, text="PASSKEY  ·  OFFLINE", style="Eyebrow.TLabel").pack(side=tk.LEFT)
+        self.state_pill = ttk.Label(eyebrow_row, text="UNLOCKED", style="PillUnlocked.TLabel",
+                                    compound=tk.LEFT)
+        self.state_pill.pack(side=tk.LEFT, padx=(px(10), 0))
         self.view_title = ttk.Label(brand, text="My vault", style="Display.TLabel")
         self.view_title.pack(anchor=tk.W)
-        self.add_button = ttk.Button(header, text="Add credential", style="Action.TButton",
-                                     command=self._on_add)
-        self.add_button.pack(side=tk.RIGHT, padx=(px(8), 0))
-        self.menu_button = ttk.Button(header, text="Menu", command=self._open_menu)
-        self.menu_button.pack(side=tk.RIGHT, padx=(px(8), 0))
-        ttk.Button(header, text="Lock", command=self._on_lock).pack(side=tk.RIGHT, padx=(px(8), 0))
-        ttk.Button(header, text="Generator", command=self._on_generator).pack(side=tk.RIGHT, padx=(px(8), 0))
-        ttk.Button(header, text="Health", command=self._on_health).pack(side=tk.RIGHT)
+
+        # Primary CTA stands clearly apart from secondary action trays
+        self.add_button = ttk.Button(header, text=" Add credential", style="Action.TButton",
+                                     compound=tk.LEFT, command=self._on_add)
+        self.add_button.pack(side=tk.RIGHT, padx=(px(10), 0))
+
+        # Session & menu tray
+        self.session_tray = tk.Frame(header, bd=0, highlightthickness=1, padx=px(3), pady=px(3))
+        self.session_tray.pack(side=tk.RIGHT, padx=(px(8), 0))
+        self.lock_button = ttk.Button(self.session_tray, text=" Lock", style="Tray.TButton",
+                                      compound=tk.LEFT, command=self._on_lock)
+        self.lock_button.pack(side=tk.LEFT, padx=(0, px(3)))
+        self.menu_button = ttk.Button(self.session_tray, text=" Menu", style="Tray.TButton",
+                                      compound=tk.LEFT, command=self._open_menu)
+        self.menu_button.pack(side=tk.LEFT)
+
+        # Vault tools tray
+        self.tools_tray = tk.Frame(header, bd=0, highlightthickness=1, padx=px(3), pady=px(3))
+        self.tools_tray.pack(side=tk.RIGHT)
+        self.health_button = ttk.Button(self.tools_tray, text=" Health", style="Tray.TButton",
+                                        compound=tk.LEFT, command=self._on_health)
+        self.health_button.pack(side=tk.LEFT, padx=(0, px(3)))
+        self.generator_button = ttk.Button(self.tools_tray, text=" Generator", style="Tray.TButton",
+                                           compound=tk.LEFT, command=self._on_generator)
+        self.generator_button.pack(side=tk.LEFT)
+
+        self._compact_toolbar = False
 
     def _build_search_filters(self, parent: ttk.Frame) -> None:
         """Line up labels and fields. The search box absorbs extra width."""
         px = self.style_mgr.px
         filters = ttk.Frame(parent)
-        filters.pack(fill=tk.X, pady=(0, px(14)))
+        filters.pack(fill=tk.X, pady=(0, px(12)))
         filters.columnconfigure(0, weight=1)
-        for column, title in enumerate(("Search  (Ctrl+F)", "Category", "Tag")):
+        self.search_heading = ttk.Label(filters, text=" Search  (Ctrl+F)", style="Small.TLabel",
+                                        compound=tk.LEFT)
+        self.search_heading.grid(row=0, column=0, sticky=tk.W, pady=(0, px(4)))
+        for column, title in enumerate(("Category", "Tag"), 1):
             ttk.Label(filters, text=title, style="Small.TLabel").grid(
                 row=0, column=column, sticky=tk.W, pady=(0, px(4)))
         self.search_var = tk.StringVar(self.root)
@@ -250,15 +281,15 @@ class PassKeyApp:
         for column, combo in enumerate((self.category_combo, self.tag_combo), 1):
             combo.grid(row=1, column=column, padx=(0, px(10)), sticky="ns")
             combo.bind("<<ComboboxSelected>>", lambda event: self._refresh_table())
-        self.favorite_button = ttk.Button(filters, text="☆  Favorites", command=self._toggle_favorites,
-                                          style="Quiet.TButton")
+        self.favorite_button = ttk.Button(filters, text=" Favorites", command=self._toggle_favorites,
+                                          style="Quiet.TButton", compound=tk.LEFT)
         self.favorite_button.grid(row=1, column=3, sticky="ns", padx=(0, px(8)))
-        self.reset_button = ttk.Button(filters, text="Show all", command=self._show_all,
-                                       style="Quiet.TButton")
+        self.reset_button = ttk.Button(filters, text=" Show all", command=self._show_all,
+                                       style="Quiet.TButton", compound=tk.LEFT)
         self.reset_button.grid(row=1, column=4, sticky="ns")
 
     def _build_table(self, parent: ttk.Frame) -> None:
-        """Builds the credential table."""
+        """Builds the credential table with drawn vector service glyphs."""
         px = self.style_mgr.px
         # The frame border doubles as the focus ring of the table.
         self.table_frame = table_frame = tk.Frame(parent, bd=0, highlightthickness=max(1, px(1)))
@@ -270,9 +301,13 @@ class PassKeyApp:
             "category": "Category", "tags": "Tags", "updated": "Updated",
             "favorite": "★",
         }
-        self.table = ttk.Treeview(table_frame, columns=tuple(self.headings), show="headings",
+        self._glyph_col_width = px(38)
+        self.table = ttk.Treeview(table_frame, columns=tuple(self.headings), show="tree headings",
                                   selectmode="extended", style="Vault.Treeview", height=4)
-        self._column_widths = dict(zip(self.headings, map(px, (52, 150, 190, 104, 110, 140, 46))))
+        self.table.column("#0", width=self._glyph_col_width, minwidth=px(34), anchor=tk.CENTER,
+                          stretch=False)
+        self.table.heading("#0", text="")
+        self._column_widths = dict(zip(self.headings, map(px, (50, 148, 185, 100, 108, 136, 42))))
         for key, width in self._column_widths.items():
             anchor = tk.CENTER if key in ("favorite", "id") else tk.W
             self.table.column(key, width=width, minwidth=width, anchor=anchor,
@@ -287,6 +322,8 @@ class PassKeyApp:
         self.table.configure(yscrollcommand=lambda first, last: self._scrollbar(bar, first, last))
         
         self.empty_panel = GlassCard(table_frame, self.style_mgr, pad=20, behind="bg_input")
+        self.empty_emblem = ttk.Label(self.empty_panel.body)
+        self.empty_emblem.pack(pady=(0, px(6)))
         self.empty_title = ttk.Label(self.empty_panel.body, style="Title.TLabel")
         self.empty_title.pack()
         self.empty_hint = ttk.Label(self.empty_panel.body, style="Hint.TLabel", wraplength=px(340),
@@ -294,6 +331,16 @@ class PassKeyApp:
         self.empty_hint.pack(pady=(px(5), px(12)))
         self.empty_action = ttk.Button(self.empty_panel.body)
         self.empty_action.pack()
+
+        # Calm locked-state veil shown whenever the vault is locked
+        self.locked_panel = GlassCard(table_frame, self.style_mgr, pad=22, behind="bg_input",
+                                      accent_top="brass")
+        self.locked_dial = VaultDial(self.locked_panel.body, self.style_mgr, size=56, locked=True)
+        self.locked_dial.pack(pady=(0, px(8)))
+        ttk.Label(self.locked_panel.body, text="Vault locked", style="Title.TLabel").pack()
+        ttk.Label(self.locked_panel.body,
+                  text="Unlock with your master password to view your entries.",
+                  style="Hint.TLabel", wraplength=px(320), justify=tk.CENTER).pack(pady=(px(4), 0))
         
         self.table.bind("<<TreeviewSelect>>", self._sync_actions)
         self.table.bind("<Return>", lambda event: self._on_view_details())
@@ -311,6 +358,8 @@ class PassKeyApp:
         self.details_card.body.configure(width=px(300))
         self.details_card.body.pack_propagate(False)
         self.details_hint = ttk.Frame(self.details_card.body)
+        self.details_hint_emblem = ttk.Label(self.details_hint)
+        self.details_hint_emblem.pack(pady=(0, px(8)))
         ttk.Label(self.details_hint, text="Nothing selected", style="Heading.TLabel").pack()
         self.details_hint_text = ttk.Label(self.details_hint, style="Hint.TLabel", wraplength=px(230),
                                            justify=tk.CENTER)
@@ -324,34 +373,42 @@ class PassKeyApp:
         """Actions on the selected rows, under the table."""
         px = self.style_mgr.px
         footer = ttk.Frame(parent)
-        footer.pack(fill=tk.X, side=tk.BOTTOM, pady=(px(12), 0))
+        footer.pack(fill=tk.X, side=tk.BOTTOM, pady=(px(10), 0))
         self.selection_buttons = []
-        for title, action in (("Details", self._on_view_details), ("Edit", self._on_edit),
-                              ("Delete", self._on_delete)):
-            button = ttk.Button(footer, text=title, command=action,
-                                style="Danger.TButton" if title == "Delete" else "Quiet.TButton")
-            button.pack(side=tk.LEFT, padx=(0, px(8)))
+        for title, action in ((" Details", self._on_view_details), (" Edit", self._on_edit),
+                              (" Delete", self._on_delete)):
+            style = "Danger.TButton" if "Delete" in title else "Compact.TButton"
+            button = ttk.Button(footer, text=title, command=action, style=style, compound=tk.LEFT)
+            button.pack(side=tk.LEFT, padx=(0, px(6)))
             self.selection_buttons.append(button)
-        self.favorite_action = ttk.Button(footer, text="Toggle favorite", style="Quiet.TButton",
-                                          command=self._on_toggle_favorite)
-        self.favorite_action.pack(side=tk.LEFT, before=self.selection_buttons[-1], padx=(0, px(8)))
-        self.diagnostics_action = ttk.Button(footer, text="Diagnostics", style="Quiet.TButton",
-                                             command=self._on_diagnostics)
-        self.diagnostics_action.pack(side=tk.RIGHT, padx=(px(8), 0))
+        self.favorite_action = ttk.Button(footer, text=" Toggle favorite", style="Compact.TButton",
+                                          compound=tk.LEFT, command=self._on_toggle_favorite)
+        self.favorite_action.pack(side=tk.LEFT, before=self.selection_buttons[-1], padx=(0, px(6)))
+        self.diagnostics_action = ttk.Button(footer, text=" Diagnostics", style="Compact.TButton",
+                                             compound=tk.LEFT, command=self._on_diagnostics)
+        self.diagnostics_action.pack(side=tk.RIGHT, padx=(px(6), 0))
         self.selection_label = ttk.Label(footer, style="Small.TLabel")
         self.selection_label.pack(side=tk.RIGHT)
 
     def _on_resize(self, event: tk.Event) -> None:
-        """Hide the side panel when it would squeeze the list. Details stay on Enter."""
+        """Adapt side panel and toolbar grouping to the available width."""
         if event.widget is not self.root:
             return
-        wide = event.width >= self.style_mgr.px(1000)
+        px = self.style_mgr.px
+        wide = event.width >= px(1000)
         if wide != bool(self.details_card.winfo_manager()):
             if wide:
-                self.details_card.pack(side=tk.RIGHT, fill=tk.Y, padx=(self.style_mgr.px(12), 0),
+                self.details_card.pack(side=tk.RIGHT, fill=tk.Y, padx=(px(12), 0),
                                        before=self.list_card)
             else:
                 self.details_card.pack_forget()
+        compact = event.width < px(940)
+        if compact != self._compact_toolbar:
+            self._compact_toolbar = compact
+            if compact:
+                self.state_pill.pack_forget()
+            else:
+                self.state_pill.pack(side=tk.LEFT, padx=(px(10), 0))
 
     def _paint_gap(self, event: tk.Event | None = None) -> None:
         """Continue the backdrop glow in the gap between the list and the side panel."""
@@ -367,7 +424,7 @@ class PassKeyApp:
 
     def _fit_columns(self, event: tk.Event | None = None) -> None:
         """Show the columns that fit, most useful first, instead of scrolling sideways."""
-        left, shown = self.table.winfo_width(), set()
+        left, shown = self.table.winfo_width() - self._glyph_col_width, set()
         for key in ("favorite", "service", "username", "category", "updated", "tags", "id"):
             left -= self._column_widths[key]
             if left < 0 and shown:
@@ -377,7 +434,7 @@ class PassKeyApp:
         columns = tuple(key for key in order if key in shown)
         if tuple(self.table["displaycolumns"]) != columns:
             self.table.configure(displaycolumns=columns)
-        used = sum(self._column_widths[key] for key in columns)
+        used = self._glyph_col_width + sum(self._column_widths[key] for key in columns)
         flexible = [key for key in columns if key not in ("favorite", "id")]
         extra = max(0, self.table.winfo_width() - used) // max(1, len(flexible))
         for key in columns:
@@ -389,11 +446,86 @@ class PassKeyApp:
         if rows and not self.table.focus():
             self.table.focus(rows[0])
 
+    def _refresh_icons(self) -> None:
+        """Refresh drawn vector glyphs across toolbar, filters and row actions."""
+        s = self.style_mgr
+        self.add_button.configure(image=action_icon(s, "add", "button_fg", 14))
+        self.lock_button.configure(image=action_icon(s, "lock", "fg", 14))
+        self.menu_button.configure(image=action_icon(s, "menu", "fg", 14))
+        self.health_button.configure(image=action_icon(s, "health", "accent", 14))
+        self.generator_button.configure(image=action_icon(s, "generator", "accent", 14))
+        self.search_heading.configure(image=action_icon(s, "search", "fg_secondary", 12))
+        self.reset_button.configure(image=action_icon(s, "reset", "fg_secondary", 13))
+        self._sync_favorite_button_icon()
+
+        details_btn, edit_btn, delete_btn = self.selection_buttons
+        details_btn.configure(image=action_icon(s, "details", "fg", 13))
+        edit_btn.configure(image=action_icon(s, "edit", "fg", 13))
+        delete_btn.configure(image=action_icon(s, "delete", "error", 13))
+        self.favorite_action.configure(image=action_icon(s, "star_empty", "brass", 13))
+        self.diagnostics_action.configure(image=action_icon(s, "diagnostics", "accent", 13))
+        self.details_hint_emblem.configure(image=action_icon(s, "key", "muted", 28))
+
+    def _sync_favorite_button_icon(self) -> None:
+        """Keep the Favorites filter icon aligned with its active/inactive tone."""
+        s = self.style_mgr
+        if self.favorites_only:
+            self.favorite_button.configure(
+                image=action_icon(s, "star_filled", "button_fg", 14),
+                style="Action.TButton",
+            )
+        else:
+            self.favorite_button.configure(
+                image=action_icon(s, "star_empty", "brass", 14),
+                style="Quiet.TButton",
+            )
+
+    def _sync_vault_chrome(self) -> None:
+        """Keep header dial, glass rim, state pill and status indicator in lockstep."""
+        colors = self.style_mgr.get_colors()
+        locked = self._workspace_locked or not is_vault_unlocked()
+        readonly = bool(self.config.get("read_only_mode", False))
+        self.vault_dial.set_state(locked=locked, readonly=readonly and not locked)
+        self.locked_dial.set_state(locked=True, readonly=False)
+
+        rim = "brass" if locked else "accent"
+        if self.header_card.accent_top != rim:
+            self.header_card.accent_top = rim
+            self.header_card.redraw()
+
+        if locked:
+            self.state_pill.configure(
+                text=" LOCKED", style="PillLocked.TLabel",
+                image=action_icon(self.style_mgr, "lock", "brass", 12),
+            )
+            dot_color = colors.get("brass", colors["warning"])
+        elif readonly:
+            self.state_pill.configure(
+                text=" READ-ONLY", style="PillReadOnly.TLabel",
+                image=action_icon(self.style_mgr, "shield", "fg_secondary", 12),
+            )
+            dot_color = colors["warning"]
+        else:
+            self.state_pill.configure(
+                text=" UNLOCKED", style="PillUnlocked.TLabel",
+                image=action_icon(self.style_mgr, "unlock", "accent", 12),
+            )
+            dot_color = colors["accent"]
+
+        self.status_dot.configure(bg=colors["surface"])
+        self.status_dot.delete("all")
+        d = self.style_mgr.px(8)
+        self.status_dot.create_oval(1, 1, d, d, fill=dot_color, outline="")
+
     def _recolor(self) -> None:
         """Apply the theme to the few widgets that ttk styles do not reach."""
         colors = self.style_mgr.get_colors()
         dress_window(self.root, self.style_mgr)
         self._paint_gap()
+        inset = colors.get("inset", colors["bg_input"])
+        tray_edge = colors["edge"] if self.style_mgr.flat else colors.get("hairline", colors["edge"])
+        for tray in (self.tools_tray, self.session_tray):
+            tray.configure(bg=inset, highlightbackground=tray_edge, highlightcolor=colors["accent"])
         self.table_frame.configure(bg=colors["bg_input"], highlightbackground=colors["edge"],
                                    highlightcolor=colors["accent"])
         for menu in (self.menu, self.context_menu):
@@ -406,6 +538,11 @@ class PassKeyApp:
                           "-foreground", colors["fg"], "-selectbackground", colors["selection_bg"],
                           "-selectforeground", colors["selection_fg"])
         configure_tag_alternating_rows(self.table, colors)
+        self._refresh_icons()
+        self._sync_vault_chrome()
+        self.vault_dial.redraw()
+        self.locked_dial.redraw()
+        self.details._recolor()
 
     @staticmethod
     def _scrollbar(bar: ttk.Scrollbar, first: str, last: str) -> None:
@@ -424,8 +561,12 @@ class PassKeyApp:
         bar = card.body
         self.lock_timer_label = ttk.Label(bar, style="Field.TLabel", width=19, anchor=tk.E)
         self.lock_timer_label.pack(side=tk.RIGHT)
+        self.status_dot = tk.Canvas(bar, width=px(10), height=px(10), highlightthickness=0, bd=0,
+                                    takefocus=False)
+        self.status_dot.pack(side=tk.LEFT, padx=(px(4), px(6)))
         self.status_label = ttk.Label(bar, text="Ready", style="Hint.TLabel")
-        self.status_label.pack(side=tk.LEFT, padx=(px(4), px(18)))
+        self.status_label.pack(side=tk.LEFT, padx=(0, px(14)))
+        ttk.Separator(bar, orient=tk.VERTICAL).pack(side=tk.LEFT, fill=tk.Y, padx=(0, px(14)), pady=px(2))
         self.notice_label = ttk.Label(bar, style="Field.TLabel")
         self.notice_label.pack(side=tk.LEFT)
         self.countdown = tk.Canvas(bar, height=px(6), width=px(120), highlightthickness=0, bd=0,
@@ -585,6 +726,7 @@ class PassKeyApp:
                                   if int(self.table.item(item, "values")[0]) in selected])
         self._update_filter_dropdowns()
         self._update_status()
+        self._sync_vault_chrome()
 
     def _filter_options(self) -> dict[str, str | bool | None]:
         """Translate current UI controls to the existing list filters."""
@@ -597,22 +739,21 @@ class PassKeyApp:
         }
 
     def _render_rows(self, credentials: List[Dict[str, Any]]) -> None:
-        """Present the current metadata page, including its empty states."""
+        """Present the current metadata page, including drawn glyphs and empty states."""
         self.table.delete(*self.table.get_children())
         self._rows_by_id = {cred["id"]: cred for cred in credentials}
         self.empty_panel.place_forget()
+        self.locked_panel.place_forget()
         self.view_title.configure(text="Favorites" if self.favorites_only else "My vault")
-        self.favorite_button.configure(
-            text="★  Favorites" if self.favorites_only else "☆  Favorites",
-            style="Action.TButton" if self.favorites_only else "Quiet.TButton",
-        )
+        self._sync_favorite_button_icon()
         for key, title in self.headings.items():
             if self.current_sort_column == key:
                 title += "  ↓" if self.current_sort_reverse else "  ↑"
             self.table.heading(key, text=title)
         for i, cred in enumerate(credentials):
             tags = [tag.strip() for tag in (cred.get("tags") or "").split(",") if tag.strip()]
-            self.table.insert("", tk.END, values=(
+            glyph = service_icon(self.style_mgr, cred["service_name"], cred.get("category") or "", size=20)
+            self.table.insert("", tk.END, image=glyph, values=(
                 cred["id"], cred["service_name"], cred["username"], cred["category"],
                 ", ".join(tags), short_time(cred["updated_at"]), "★" if cred.get("favorite") else "",
             ), tags=("odd" if i % 2 else "even",))
@@ -627,12 +768,17 @@ class PassKeyApp:
                 hint = "No favorites yet. Choose Show all to clear the filters."
             if not filtered and self.config.get("read_only_mode", False):
                 hint = "Read-only mode is on."
+            emblem = "search" if filtered else "key"
+            self.empty_emblem.configure(image=action_icon(self.style_mgr, emblem, "accent", 30))
             self.empty_title.configure(text=title)
             self.empty_hint.configure(text=hint)
-            self.empty_action.configure(text="Reset filters" if filtered else "Add credential",
-                                        command=self._show_all if filtered else self._on_add,
-                                        state="normal" if filtered or self._writable() else "disabled")
-            self.empty_panel.place(relx=0.5, rely=0.55, anchor=tk.CENTER)
+            self.empty_action.configure(
+                text="Reset filters" if filtered else "Add credential",
+                style="Quiet.TButton" if filtered else "Action.TButton",
+                command=self._show_all if filtered else self._on_add,
+                state="normal" if filtered or self._writable() else "disabled",
+            )
+            self.empty_panel.place(relx=0.5, rely=0.54, anchor=tk.CENTER)
         self._sync_actions()
 
     def _update_filter_dropdowns(self) -> None:
@@ -785,7 +931,7 @@ class PassKeyApp:
         self._reset_filters()
         self._workspace_locked = True
         self.view_title.configure(text="My vault")
-        self.favorite_button.configure(text="☆  Favorites", style="Quiet.TButton")
+        self._sync_favorite_button_icon()
         self.credentials_cache.clear()
         self._rows_by_id.clear()
         self._notify("")
@@ -793,6 +939,7 @@ class PassKeyApp:
         self.context_menu.unpost()
         self.menu.unpost()
         self.empty_panel.place_forget()
+        self.locked_panel.place(relx=0.5, rely=0.52, anchor=tk.CENTER)
         for combo in (self.category_combo, self.tag_combo):
             # Close a posted dropdown too, since an idle lock can occur while
             # its pop-up still shows the previous tag or category list.
@@ -801,6 +948,7 @@ class PassKeyApp:
             combo.configure(values=())
         self.lock_timer_label.configure(text="")
         self._sync_actions()
+        self._sync_vault_chrome()
         self._update_status("Vault locked")
 
     def _on_search_change(self, *args: str) -> None:

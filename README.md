@@ -14,6 +14,18 @@ An offline password manager for the desktop, written in Python with Tkinter, SQL
 [![Last commit](https://img.shields.io/github/last-commit/LiriothTeltanion/PassKey-Desktop?color=0b6b58)](https://github.com/LiriothTeltanion/PassKey-Desktop/commits/main)
 [![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-0b6b58)](https://www.python.org/downloads/)
 
+[![Ten fictional services in the desktop list, one selected, with a matching icon and a masked value in the inspector](docs/screenshots/jade/workspace.png)](docs/screenshots/jade/workspace.png)
+
+Service icons are drawn locally from the category or service name. The same mark follows the selection into the inspector. Search, keyboard actions and the text labels remain available with every theme.
+
+[<img src="docs/screenshots/jade/unlock.png" width="45%" alt="The dial and locked state on the unlock screen">](docs/screenshots/jade/unlock.png) [<img src="docs/screenshots/jade/locked.png" width="53%" alt="The locked workspace hides the list and details">](docs/screenshots/jade/locked.png)
+
+[Light theme](docs/screenshots/jade/light.png) · [High contrast](docs/screenshots/jade/high-contrast.png)
+
+*Windows source preview using an in-memory demonstration with fictional accounts. The downloadable release may look different.*
+
+**Earlier walkthrough of search, copy and lock**
+
 <p align="center">
   <picture>
     <source media="(prefers-reduced-motion: reduce)" srcset="./docs/demo-poster.png">
@@ -31,12 +43,14 @@ An offline password manager for the desktop, written in Python with Tkinter, SQL
 | **What it is** | A local password vault with a desktop app and a CLI |
 | **Built with** | Python 3.11+, Tkinter/ttk, SQLite, `cryptography` |
 | **Encryption** | Fernet (AES-128-CBC with HMAC-SHA256), key from PBKDF2-HMAC-SHA256 with 600,000 iterations |
-| **Tests** | 88, with the standard `unittest` runner |
+| **Tests** | 90, with the standard `unittest` runner |
 | **Tested on** | Windows with Python 3.12.15 for this update, Windows 11 with Python 3.14 for the preceding build |
 | **Version** | 2.1.0, see the [changelog](CHANGELOG.md) |
 | **License** | MIT |
 
 ## The desktop app
+
+The earlier release screenshots below document the same workflows before the visual update.
 
 ![PassKey desktop with eight fictional entries, a masked detail panel, selection actions and the auto-lock clock](docs/screenshots/workspace-actions.png)
 
@@ -78,7 +92,7 @@ The glass look is plain Tkinter. The cards, glows and rounded controls are drawn
 
 **Version 2.0**
 
-![Current interface: glass cards with the list, the selected entry and a status bar](docs/screenshots/vault.png)
+![Earlier interface with glass cards with the list, the selected entry and a status bar](docs/screenshots/vault.png)
 
 **Light theme**
 
