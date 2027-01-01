@@ -8,6 +8,7 @@ from core.generator import generate_passphrase, generate_password, passphrase_st
 from core.utils import validate_password_strength
 
 from .glass import GlassDialog
+from .icons import action_icon
 
 if TYPE_CHECKING:
     from .styles import StyleManager
@@ -27,6 +28,7 @@ class StrengthMeter(ttk.Frame):
                                 highlightthickness=0, bd=0, takefocus=False)
         self.canvas.pack(fill=tk.X, pady=(0, styles.px(5)))
         self.canvas.bind("<Configure>", self._draw)
+        self.bind("<<ThemeChanged>>", self._draw)
         info = ttk.Frame(self)
         info.pack(fill=tk.X)
         self.strength_label = ttk.Label(info, style="Field.TLabel")
@@ -39,13 +41,16 @@ class StrengthMeter(ttk.Frame):
 
     def _draw(self, event: tk.Event | None = None) -> None:
         colors, canvas = self.styles.get_colors(), self.canvas
-        width, height, gap = canvas.winfo_width(), canvas.winfo_height(), self.styles.px(4)
+        width, height, gap = canvas.winfo_width(), canvas.winfo_height(), self.styles.px(5)
         canvas.configure(bg=colors["surface"])
         canvas.delete("all")
         step = (width + gap) / len(BANDS)
         for i in range(len(BANDS)):
-            canvas.create_rectangle(i * step, 0, (i + 1) * step - gap, height, outline="",
-                                    fill=colors[self._tone] if i < self._level else colors["quiet"])
+            x0, x1 = i * step, (i + 1) * step - gap
+            active = i < self._level
+            fill = colors[self._tone] if active else colors["quiet"]
+            outline = colors["edge"] if (self.styles.flat and not active) else ""
+            canvas.create_rectangle(x0, 0, x1, height, outline=outline, fill=fill)
 
     def advise(self, text: str) -> None:
         """Show advice on its own line, and give the space back when there is none."""
@@ -129,7 +134,10 @@ class GeneratorPanel(ttk.Frame):
         separator.pack(side=tk.LEFT)
         separator.bind("<KeyRelease>", lambda event: self.generate())
 
-        self.generate_button = ttk.Button(self, text="Generate", command=self.generate)
+        self.generate_button = ttk.Button(
+            self, text=" Generate", image=action_icon(styles, "generator", "accent", 14),
+            compound=tk.LEFT, command=self.generate,
+        )
         self.generate_button.pack(anchor=tk.W, pady=(px(12), 0))
         self._switch(generate=False)
 
@@ -199,7 +207,8 @@ class GeneratorDialog(GlassDialog):
     def __init__(self, parent: tk.Misc, styles: "StyleManager",
                  on_copy: Callable[[str, tk.Misc], None]) -> None:
         super().__init__(parent, styles, "Generator", "Password generator",
-                         "Made on this computer with the system's secure random source.")
+                         "Made on this computer with the system's secure random source.",
+                         accent_top="accent")
         px = styles.px
         self.panel = GeneratorPanel(self.body, styles)
         self.panel.pack(fill=tk.BOTH, expand=True, pady=(px(16), 0))
@@ -207,10 +216,15 @@ class GeneratorDialog(GlassDialog):
         row.pack(fill=tk.X, pady=(px(16), 0))
         self.panel.generate_button.pack_forget()
         self.copy_button = ttk.Button(
-            row, text="Copy", style="Action.TButton",
+            row, text=" Copy", style="Action.TButton",
+            image=action_icon(styles, "copy", "button_fg", 14), compound=tk.LEFT,
             command=lambda: on_copy(self.panel.result_var.get(), self))
         self.copy_button.pack(side=tk.RIGHT)
-        again = ttk.Button(row, text="Generate another", command=self.panel.generate)
+        again = ttk.Button(
+            row, text=" Generate another",
+            image=action_icon(styles, "generator", "accent", 14), compound=tk.LEFT,
+            command=self.panel.generate,
+        )
         again.pack(side=tk.RIGHT, padx=px(8))
         ttk.Button(row, text="Close", command=self.close).pack(side=tk.LEFT)
         self.panel.generate()

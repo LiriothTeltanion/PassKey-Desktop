@@ -1,40 +1,117 @@
-"""ttk styles for the desktop vault and the small dial in its header."""
+"""ttk styles for the desktop vault and the crafted vector dial in its header."""
 
+import math
 import tkinter as tk
 from tkinter import ttk
 from typing import TYPE_CHECKING
 
-from .glass import art, box, drawing, rounded_box, stroke
+from .glass import box, drawing, mix, rounded_box, stroke
 
 if TYPE_CHECKING:
     from .styles import StyleManager
 
 
 class VaultDial(tk.Canvas):
-    """Show the vault mark, or its initials in the high-contrast theme."""
+    """Crafted vector vault dial that communicates unlocked, locked and read-only states."""
 
-    def __init__(self, parent: tk.Misc, styles: "StyleManager") -> None:
+    def __init__(self, parent: tk.Misc, styles: "StyleManager", size: int = 56,
+                 locked: bool = False, readonly: bool = False) -> None:
         self.styles = styles
-        size = styles.px(58)
-        super().__init__(parent, width=size, height=size, highlightthickness=0, bd=0,
+        self._locked = locked
+        self._readonly = readonly
+        px_size = styles.px(size)
+        super().__init__(parent, width=px_size, height=px_size, highlightthickness=0, bd=0,
                          takefocus=False)
-        self.mark = art(self, "mark", styles.scale)
         self.bind("<Configure>", self.redraw)
         self.bind("<<ThemeChanged>>", self.redraw)
 
+    def set_state(self, locked: bool = False, readonly: bool = False) -> None:
+        """Update the lock visual hierarchy and repaint."""
+        if locked != self._locked or readonly != self._readonly:
+            self._locked = locked
+            self._readonly = readonly
+            self.redraw()
+
     def redraw(self, event: tk.Event | None = None) -> None:
-        """Repaint on resize or when the theme changes."""
-        colors, center = self.styles.get_colors(), self.winfo_width() / 2
+        """Repaint the calibrated vector dial on resize or theme change."""
+        colors = self.styles.get_colors()
+        width = max(24, self.winfo_width() or self.winfo_reqwidth())
+        center = width / 2
+        radius = center * 0.88
         self.configure(bg=colors["surface"])
         self.delete("all")
-        if self.mark and not self.styles.flat:
-            self.create_image(center, center, image=self.mark)
+
+        brass = colors.get("brass", colors["warning"])
+        tone = brass if self._locked else (colors["border"] if self._readonly else colors["accent"])
+
+        if self.styles.flat:
+            self.create_oval(center - radius, center - radius, center + radius, center + radius,
+                             outline=tone, width=2, fill=colors["bg_input"])
+            for idx in range(8):
+                ang = math.radians(idx * 45 - 90)
+                r0, r1 = radius * 0.72, radius * 0.94
+                self.create_line(center + r0 * math.cos(ang), center + r0 * math.sin(ang),
+                                 center + r1 * math.cos(ang), center + r1 * math.sin(ang),
+                                 fill=tone if idx % 2 == 0 else colors["fg"], width=2)
+            self._draw_lock_glyph(center, center, radius * 0.42, colors, tone)
             return
-        radius = center * .8
+
+        # Outer machined bezel ring with upper-left specular rim
         self.create_oval(center - radius, center - radius, center + radius, center + radius,
-                         outline=colors["accent"], width=2)
-        self.create_text(center, center, text="PK", fill=colors["fg"],
-                         font=self.styles.get_font("heading"))
+                         fill=colors["bg_input"], outline=colors["edge"], width=1.5)
+        self.create_arc(center - radius, center - radius, center + radius, center + radius,
+                        start=35, extent=150, style=tk.ARC, outline=colors["edge_hi"], width=1.2)
+
+        # 12 calibrated bezel ticks
+        for idx in range(12):
+            ang = math.radians(idx * 30 - 90)
+            cardinal = idx % 3 == 0
+            r0 = radius * (0.72 if cardinal else 0.79)
+            r1 = radius * 0.90
+            self.create_line(center + r0 * math.cos(ang), center + r0 * math.sin(ang),
+                             center + r1 * math.cos(ang), center + r1 * math.sin(ang),
+                             fill=tone if cardinal else colors["muted"],
+                             width=1.8 if cardinal else 1.0)
+
+        # Recessed active sweep arc
+        arc_r = radius * 0.65
+        arc_w = max(2, round(width * 0.055))
+        self.create_oval(center - arc_r, center - arc_r, center + arc_r, center + arc_r,
+                         outline=colors["quiet"], width=arc_w)
+        extent = -150 if self._locked else (-220 if self._readonly else -285)
+        self.create_arc(center - arc_r, center - arc_r, center + arc_r, center + arc_r,
+                        start=90, extent=extent, style=tk.ARC, outline=tone, width=arc_w)
+
+        # Inner core chamber
+        core_r = radius * 0.48
+        self.create_oval(center - core_r, center - core_r, center + core_r, center + core_r,
+                         fill=mix(colors["surface"], tone, 0.14),
+                         outline=mix(colors["edge"], tone, 0.45), width=1)
+        self._draw_lock_glyph(center, center, core_r * 0.76, colors, tone)
+
+        # 12 o'clock detent dot
+        dot_r = max(1.8, width * 0.042)
+        dot_y = center - radius * 0.90
+        self.create_oval(center - dot_r, dot_y - dot_r, center + dot_r, dot_y + dot_r,
+                         fill=tone, outline="")
+
+    def _draw_lock_glyph(self, cx: float, cy: float, r: float, colors: dict[str, str], tone: str) -> None:
+        bw, bh = r * 0.56, r * 0.42
+        sh_r = r * 0.34
+        sh_w = max(1.5, r * 0.22)
+        # Tk arcs stop at the midpoint of their bounding box. Join both posts
+        # to the body when locked and leave only the right side open otherwise.
+        sh_y = cy - r * (0.43 if self._locked else 0.51)
+        start = 0 if self._locked else 25
+        self.create_arc(cx - sh_r, sh_y - r * 0.35, cx + sh_r, sh_y + r * 0.35,
+                        start=start, extent=180 - start, style=tk.ARC, outline=tone, width=sh_w)
+        for x in ((cx - sh_r, cx + sh_r) if self._locked else (cx - sh_r,)):
+            self.create_line(x, sh_y, x, cy, fill=tone, width=sh_w, capstyle=tk.ROUND)
+        self.create_rectangle(cx - bw, cy - r * 0.12, cx + bw, cy + bh * 1.45,
+                              fill=tone, outline="")
+        kr = max(1.3, r * 0.14)
+        self.create_oval(cx - kr, cy + r * 0.10, cx + kr, cy + r * 0.10 + 2 * kr,
+                         fill=colors["bg_input"], outline="")
 
 
 def _elements(manager: "StyleManager") -> str:
@@ -47,9 +124,11 @@ def _elements(manager: "StyleManager") -> str:
         return prefix
     images = keep.setdefault(prefix, [])
     back, radius = colors["surface"], px(8)
+    inset_back = colors.get("inset", back)
 
-    def shape(fill: str, edge: str, line: float = 1.0, corner: int = radius) -> tk.PhotoImage:
-        images.append(rounded_box(manager.root, corner, fill, edge, back, line))
+    def shape(fill: str, edge: str, line: float = 1.0, corner: int = radius,
+              canvas_bg: str = back) -> tk.PhotoImage:
+        images.append(rounded_box(manager.root, corner, fill, edge, canvas_bg, line))
         return images[-1]
 
     def icon(size: int, layers: list, behind: str = back) -> tk.PhotoImage:
@@ -70,6 +149,28 @@ def _elements(manager: "StyleManager") -> str:
         element(name, shape(fill, outline), ("disabled", off),
                 ("focus", "active", shape(hover, focus, ring)), ("focus", shape(fill, focus, ring)),
                 ("pressed", shape(hover, hover)), ("active", shape(hover, outline)), **edges)
+
+    # Subtle crimson-tinted danger control that keeps WCAG AA error legibility
+    danger_hover = colors.get("danger_hover", colors["quiet_hover"])
+    danger_edge = colors["edge"] if manager.flat else mix(colors["edge"], colors["error"], 0.34)
+    element("danger", shape(colors["quiet"], danger_edge),
+            ("disabled", shape(back, colors["edge"])),
+            ("focus", "active", shape(danger_hover, colors["error"], ring)),
+            ("focus", shape(colors["quiet"], colors["error"], ring)),
+            ("pressed", shape(danger_hover, colors["error"])),
+            ("active", shape(danger_hover, danger_edge)), **edges)
+
+    # Grouped toolbar buttons sitting cleanly inside a recessed inset tray
+    tray_radius = px(7)
+    tray_edges = dict(border=tray_radius + 1, padding=px(2), sticky="nsew")
+    element("tray", shape(colors["quiet"], colors["edge"], 1.0, tray_radius, inset_back),
+            ("disabled", shape(inset_back, colors["edge"], 1.0, tray_radius, inset_back)),
+            ("focus", "active", shape(colors["quiet_hover"], colors["accent"], ring, tray_radius, inset_back)),
+            ("focus", shape(colors["quiet"], colors["accent"], ring, tray_radius, inset_back)),
+            ("pressed", shape(colors["quiet_hover"], colors["accent"], 1.0, tray_radius, inset_back)),
+            ("active", shape(colors["quiet_hover"], colors["border"], 1.0, tray_radius, inset_back)),
+            **tray_edges)
+
     element("segment", shape(back, back), ("selected", "focus", shape(colors["quiet_hover"], colors["accent"], ring)),
             ("selected", shape(colors["quiet_hover"], colors["border"])),
             ("focus", shape(back, colors["accent"], ring)),
@@ -111,11 +212,15 @@ def style_desktop(manager: "StyleManager") -> None:
     style.theme_use("clam")
     prefix = _elements(manager)
     surface = c["surface"]
+    inset = c.get("inset", c["bg_input"])
+    brass = c.get("brass", c["warning"])
     style.configure(".", background=surface, foreground=c["fg"], font=manager.get_font(),
                     troughcolor=c["bg_input"], bordercolor=c["edge"], focuscolor=c["accent"],
                     lightcolor=surface, darkcolor=surface, insertcolor=c["fg"],
                     selectbackground=c["selection_bg"], selectforeground=c["selection_fg"])
-    style.configure("TSeparator", background=c["edge"])
+    style.configure("TSeparator", background=c.get("hairline", c["edge"]))
+    style.configure("Tray.TFrame", background=inset)
+    style.configure("Tray.TLabel", background=inset, foreground=c["fg_secondary"], font=manager.get_font("small"))
 
     for name, font, ink in (
         ("TLabel", "default", "fg"), ("Heading.TLabel", "heading", "fg"),
@@ -123,17 +228,38 @@ def style_desktop(manager: "StyleManager") -> None:
         ("Eyebrow.TLabel", "small", "accent"), ("Field.TLabel", "button", "fg"),
         ("Hint.TLabel", "default", "fg_secondary"), ("Small.TLabel", "small", "fg_secondary"),
         ("Warning.TLabel", "small", "warning"), ("Error.TLabel", "button", "error"),
+        ("Accent.TLabel", "small", "accent"),
     ):
         style.configure(name, background=surface, foreground=c[ink], font=manager.get_font(font))
 
+    # Crisp state pills for locked / unlocked / read-only visual hierarchy
+    pill_pad = (px(8), px(2))
+    unlocked_pill_bg = c["surface"] if manager.flat else mix(surface, c["accent"], 0.14)
+    locked_pill_bg = c["surface"] if manager.flat else mix(surface, brass, 0.16)
+    style.configure("PillUnlocked.TLabel", background=unlocked_pill_bg, foreground=c["accent"],
+                    font=manager.get_font("small"), padding=pill_pad)
+    style.configure("PillLocked.TLabel", background=locked_pill_bg, foreground=brass,
+                    font=manager.get_font("small"), padding=pill_pad)
+    style.configure("PillReadOnly.TLabel", background=c["quiet"], foreground=c["fg_secondary"],
+                    font=manager.get_font("small"), padding=pill_pad)
+
     for name, part, ink in (("Action.TButton", "action", "button_fg"), ("Quiet.TButton", "quiet", "fg"),
-                            ("TButton", "quiet", "fg"), ("Danger.TButton", "quiet", "error"),
-                            ("Small.TButton", "quiet", "fg")):
+                            ("TButton", "quiet", "fg"), ("Danger.TButton", "danger", "error"),
+                            ("Small.TButton", "quiet", "fg"), ("Tray.TButton", "tray", "fg"),
+                            ("Compact.TButton", "quiet", "fg")):
         style.layout(name, [(f"{prefix}.{part}", {"sticky": "nsew", "children": [
             ("Button.padding", {"sticky": "nsew", "children": [("Button.label", {"sticky": "nsew"})]})]})])
-        pad = (px(9), px(1)) if name == "Small.TButton" else (px(13), px(6))
+        if name == "Small.TButton":
+            pad = (px(8), px(2))
+        elif name == "Compact.TButton":
+            pad = (px(9), px(5))
+        elif name == "Tray.TButton":
+            pad = (px(10), px(5))
+        else:
+            pad = (px(12), px(6))
+        bg_token = inset if name == "Tray.TButton" else surface
         style.configure(name, foreground=c[ink], padding=pad, width=0, anchor=tk.CENTER,
-                        font=manager.get_font("button"), background=surface)
+                        font=manager.get_font("button"), background=bg_token)
         style.map(name, foreground=[("disabled", c["muted"])], background=[])
 
     style.layout("Segment.TRadiobutton", [(f"{prefix}.segment", {"sticky": "nsew", "children": [
@@ -181,11 +307,11 @@ def style_desktop(manager: "StyleManager") -> None:
     style.layout("Vault.Treeview", [("Treeview.treearea", {"sticky": "nsew"})])
     style.configure("Vault.Treeview", background=c["bg_input"], fieldbackground=c["bg_input"],
                     foreground=c["fg"], borderwidth=0, font=manager.get_font(),
-                    rowheight=px(manager.get_density()["row_height"]))
+                    indent=px(4), rowheight=px(manager.get_density()["row_height"]))
     style.map("Vault.Treeview", background=[("selected", c["treeview_selected"])],
               foreground=[("selected", c["selection_fg"])])
     style.configure("Vault.Treeview.Heading", font=manager.get_font("button"), relief="flat",
-                    borderwidth=0, padding=(px(4), px(8)), foreground=c["accent"], background=c["quiet"])
+                    borderwidth=0, padding=(px(6), px(9)), foreground=c["accent"], background=c["quiet"])
     style.map("Vault.Treeview.Heading", background=[("active", c["quiet_hover"])])
 
     for orient, part, sticky in (("Vertical", "vertical.thumb", "ns"), ("Horizontal", "horizontal.thumb", "ew")):

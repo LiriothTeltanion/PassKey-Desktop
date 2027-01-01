@@ -114,16 +114,211 @@ def art(master: tk.Misc, name: str, scale: float) -> tk.PhotoImage | None:
 
 
 # ============================================================================
+# CRAFTED VECTOR VAULT DIAL
+# ============================================================================
+
+def draw_vault_dial(
+    canvas: tk.Canvas,
+    cx: float,
+    cy: float,
+    radius: float,
+    styles: "StyleManager",
+    mode: str = "unlock",
+    show_caption: bool = True,
+) -> None:
+    """Draw a precision calibrated vault dial using crisp Tk vector primitives.
+
+    Adapts to dark, light and high-contrast themes and clearly distinguishes
+    locked, setup (init) and unlocked states without relying on bitmaps.
+    """
+    colors, px = styles.get_colors(), styles.px
+    creating = mode == "init"
+    unlocked = mode == "unlocked"
+    locked = not unlocked
+    primary = colors["accent"] if (creating or unlocked) else colors.get("brass", colors["warning"])
+
+    if styles.flat:
+        canvas.create_oval(cx - radius, cy - radius, cx + radius, cy + radius,
+                           outline=primary, width=max(2, px(2.5)), fill=colors["bg"])
+        inner = radius * 0.68
+        canvas.create_oval(cx - inner, cy - inner, cx + inner, cy + inner,
+                           outline=colors["fg"], width=max(1, px(1.5)))
+        for idx in range(12):
+            ang = math.radians(idx * 30 - 90)
+            r0 = radius * (0.76 if idx % 3 == 0 else 0.83)
+            r1 = radius * 0.94
+            canvas.create_line(
+                cx + r0 * math.cos(ang), cy + r0 * math.sin(ang),
+                cx + r1 * math.cos(ang), cy + r1 * math.sin(ang),
+                fill=primary if idx % 3 == 0 else colors["fg"],
+                width=max(1, px(2 if idx % 3 == 0 else 1)),
+            )
+        _draw_dial_core(canvas, cx, cy, radius * 0.34, colors, primary, mode, flat=True)
+        if show_caption and radius >= px(64):
+            tag = "NEW VAULT" if creating else ("UNLOCKED" if unlocked else "LOCKED")
+            canvas.create_text(cx, cy + radius + px(22), text=tag, fill=primary,
+                               font=styles.get_font("button"))
+        return
+
+    # Subtle radial aura behind the machined dial housing
+    aura_color = colors["glow_a"] if (creating or unlocked) else mix(colors["glow_a"], primary, 0.25)
+    for step in range(8, 0, -1):
+        ar = radius * (1.02 + step * 0.055)
+        canvas.create_oval(cx - ar, cy - ar, cx + ar, cy + ar, outline="",
+                           fill=mix(colors["bg"], aura_color, (1 - step / 9) * 0.55))
+
+    # Outer architectural caliper guide ring
+    caliper = radius * 1.12
+    canvas.create_oval(cx - caliper, cy - caliper, cx + caliper, cy + caliper,
+                       outline=mix(colors["bg"], colors["hairline"], 0.65), width=1, dash=(3, 4))
+
+    # Outer machined housing + subtle directional highlight
+    canvas.create_oval(cx - radius, cy - radius, cx + radius, cy + radius,
+                       fill=mix(colors["inset"], colors["surface"], 0.55),
+                       outline=colors["edge"], width=max(1, px(1.5)))
+    canvas.create_arc(cx - radius, cy - radius, cx + radius, cy + radius,
+                      start=35, extent=155, style=tk.ARC, outline=colors["edge_hi"],
+                      width=max(1, px(1.5)))
+
+    # 60 calibrated horological ticks around the dial perimeter
+    for idx in range(60):
+        ang = math.radians(idx * 6 - 90)
+        major = idx % 5 == 0
+        cardinal = idx % 15 == 0
+        r_outer = radius * 0.92
+        r_inner = radius * (0.76 if cardinal else (0.81 if major else 0.86))
+        tick_color = primary if cardinal else (colors["fg_secondary"] if major else colors["edge"])
+        canvas.create_line(
+            cx + r_inner * math.cos(ang), cy + r_inner * math.sin(ang),
+            cx + r_outer * math.cos(ang), cy + r_outer * math.sin(ang),
+            fill=tick_color, width=max(1, px(2.0 if cardinal else (1.3 if major else 1.0))),
+        )
+
+    # 12 o'clock zero-index pointer chevron
+    tip_y = cy - radius * 0.97
+    ch = max(4, px(6))
+    canvas.create_polygon(
+        cx, tip_y + ch * 1.2, cx - ch, tip_y - ch * 0.5, cx + ch, tip_y - ch * 0.5,
+        fill=primary, outline="",
+    )
+
+    # Recessed combination ring track + state arc
+    track_r = radius * 0.69
+    canvas.create_oval(cx - track_r, cy - track_r, cx + track_r, cy + track_r,
+                       fill=colors["bg_input"], outline=colors["hairline"], width=max(1, px(1.2)))
+    arc_r = radius * 0.63
+    arc_w = max(2, px(3.2))
+    canvas.create_oval(cx - arc_r, cy - arc_r, cx + arc_r, cy + arc_r,
+                       outline=colors["quiet"], width=arc_w)
+    if unlocked:
+        canvas.create_arc(cx - arc_r, cy - arc_r, cx + arc_r, cy + arc_r,
+                          start=90, extent=-290, style=tk.ARC, outline=primary, width=arc_w)
+    elif creating:
+        canvas.create_arc(cx - arc_r, cy - arc_r, cx + arc_r, cy + arc_r,
+                          start=90, extent=-220, style=tk.ARC, outline=primary, width=arc_w)
+        canvas.create_arc(cx - arc_r, cy - arc_r, cx + arc_r, cy + arc_r,
+                          start=145, extent=65, style=tk.ARC,
+                          outline=colors.get("brass", colors["warning"]), width=max(1, px(2)))
+    else:
+        # Locked: paired brass security arcs flanking the top detent
+        canvas.create_arc(cx - arc_r, cy - arc_r, cx + arc_r, cy + arc_r,
+                          start=115, extent=130, style=tk.ARC, outline=primary, width=arc_w)
+        canvas.create_arc(cx - arc_r, cy - arc_r, cx + arc_r, cy + arc_r,
+                          start=-65, extent=130, style=tk.ARC, outline=colors["accent"], width=max(1, px(2)))
+
+    # Sculpted central vault core chamber
+    core_r = radius * 0.45
+    canvas.create_oval(cx - core_r, cy - core_r, cx + core_r, cy + core_r,
+                       fill=mix(colors["surface"], colors["sheen"], 0.35),
+                       outline=mix(colors["edge"], primary, 0.45), width=max(1, px(1.5)))
+    inner_bevel = core_r * 0.86
+    canvas.create_arc(cx - inner_bevel, cy - inner_bevel, cx + inner_bevel, cy + inner_bevel,
+                      start=30, extent=150, style=tk.ARC, outline=colors["edge_hi"], width=1)
+    _draw_dial_core(canvas, cx, cy, core_r * 0.72, colors, primary, mode, flat=False)
+
+    # Detent index pip at 4 o'clock on the combination ring
+    pip_ang = math.radians(32)
+    pip_x, pip_y = cx + arc_r * math.cos(pip_ang), cy + arc_r * math.sin(pip_ang)
+    pr = max(2.5, px(3.5))
+    canvas.create_oval(pip_x - pr, pip_y - pr, pip_x + pr, pip_y + pr,
+                       fill=colors["accent"] if locked else primary, outline=colors["bg_input"], width=1)
+
+    if show_caption and radius >= px(64):
+        pill_y = cy + radius + px(28)
+        badge_text = "NEW LOCAL VAULT" if creating else ("VAULT UNLOCKED" if unlocked else "LOCKED  ·  LOCAL")
+        pill_w = px(78)
+        pill_h = px(13)
+        canvas.create_rectangle(cx - pill_w, pill_y - pill_h, cx + pill_w, pill_y + pill_h,
+                                fill=mix(colors["surface"], primary, 0.14),
+                                outline=mix(colors["edge"], primary, 0.50), width=1)
+        canvas.create_text(cx, pill_y, text=badge_text, fill=primary,
+                           font=("Segoe UI Semibold", 8))
+        canvas.create_text(cx, pill_y + px(23), text="OFFLINE  ·  NO CLOUD",
+                           fill=colors["fg_secondary"], font=("Consolas", 8))
+
+
+def _draw_dial_core(
+    canvas: tk.Canvas,
+    cx: float,
+    cy: float,
+    r: float,
+    colors: dict[str, str],
+    primary: str,
+    mode: str,
+    flat: bool,
+) -> None:
+    """Draw the geometric lock / key core inside the center of the dial."""
+    if mode == "unlocked":
+        # Open shackle + precision jade core
+        sh_r = r * 0.36
+        canvas.create_arc(cx - sh_r, cy - r * 0.85, cx + sh_r, cy - r * 0.12,
+                          start=25, extent=155, style=tk.ARC, outline=primary, width=max(2, round(r * 0.16)))
+        bw, bh = r * 0.56, r * 0.44
+        canvas.create_rectangle(cx - bw, cy - r * 0.10, cx + bw, cy + bh * 1.45,
+                                fill=primary, outline=colors["fg"] if flat else "", width=1)
+        kr = max(2.0, r * 0.14)
+        canvas.create_oval(cx - kr, cy + r * 0.12, cx + kr, cy + r * 0.12 + 2 * kr,
+                           fill=colors["bg_input"], outline="")
+    elif mode == "init":
+        # Keyhole with precision ward ring for new vault creation
+        ring_r = r * 0.42
+        canvas.create_oval(cx - ring_r, cy - ring_r - r * 0.14, cx + ring_r, cy + ring_r - r * 0.14,
+                           fill=primary, outline="")
+        canvas.create_polygon(
+            cx - r * 0.24, cy + r * 0.08,
+            cx + r * 0.24, cy + r * 0.08,
+            cx + r * 0.34, cy + r * 0.68,
+            cx - r * 0.34, cy + r * 0.68,
+            fill=primary, outline="",
+        )
+        inner = r * 0.16
+        canvas.create_oval(cx - inner, cy - inner - r * 0.14, cx + inner, cy + inner - r * 0.14,
+                           fill=colors["bg_input"], outline="")
+    else:
+        # Locked sculpted brass keyhole silhouette
+        head_r = r * 0.38
+        canvas.create_oval(cx - head_r, cy - head_r - r * 0.16, cx + head_r, cy + head_r - r * 0.16,
+                           fill=primary, outline="")
+        canvas.create_polygon(
+            cx - r * 0.22, cy + r * 0.06,
+            cx + r * 0.22, cy + r * 0.06,
+            cx + r * 0.35, cy + r * 0.72,
+            cx - r * 0.35, cy + r * 0.72,
+            fill=primary, outline="",
+        )
+
+
+# ============================================================================
 # SURFACES
 # ============================================================================
 
 class Backdrop(tk.Canvas):
-    """The lowest layer of a window: two glows that show between the cards."""
+    """The lowest layer of a window: atmospheric jade/ink glows and optional dial."""
 
-    def __init__(self, parent: tk.Misc, styles: "StyleManager", dial_width: int = 0) -> None:
+    def __init__(self, parent: tk.Misc, styles: "StyleManager", dial_width: int = 0,
+                 dial_mode: str = "unlock") -> None:
         super().__init__(parent, highlightthickness=0, bd=0, takefocus=False)
-        self.styles, self.dial_width = styles, dial_width
-        self.dial = art(self, "dial", styles.scale) if dial_width else None
+        self.styles, self.dial_width, self.dial_mode = styles, dial_width, dial_mode
         self.place(x=0, y=0, relwidth=1, relheight=1)
         # Canvas.lower() acts on canvas items, so address the window itself.
         self.tk.call("lower", self._w)
@@ -131,7 +326,7 @@ class Backdrop(tk.Canvas):
         self.bind("<<ThemeChanged>>", self.redraw)
 
     def redraw(self, event: tk.Event | None = None) -> None:
-        """Paint each glow as rings that differ by about one color step."""
+        """Paint layered glows and the vector dial when requested."""
         width, height, colors = self.winfo_width(), self.winfo_height(), self.styles.get_colors()
         self.delete("all")
         self.configure(bg=colors["bg"])
@@ -148,25 +343,23 @@ class Backdrop(tk.Canvas):
         self._draw_dial(colors, height)
 
     def _draw_dial(self, colors: dict[str, str], height: int) -> None:
-        if not self.dial_width:
+        if not self.dial_width or height < 40:
             return
-        x, y = self.dial_width / 2, height / 2
-        if self.dial and not self.styles.flat:
-            self.create_image(x, y, image=self.dial)
-            return
-        radius = self.dial_width / 3
-        self.create_oval(x - radius, y - radius, x + radius, y + radius,
-                         outline=colors["accent"], width=3)
-        self.create_text(x, y, text="PK", fill=colors["fg"], font=("Segoe UI Semibold", 26))
+        x = self.dial_width * 0.52
+        y = height * 0.46
+        radius = min(self.dial_width * 0.34, height * 0.30)
+        draw_vault_dial(self, x, y, radius, self.styles, mode=self.dial_mode, show_caption=True)
 
 
 class GlassCard(tk.Canvas):
-    """A rounded panel with a lit edge. Put widgets inside its opaque ``body``."""
+    """A beveled translucent-style glass panel. Put widgets inside its opaque ``body``."""
 
-    def __init__(self, parent: tk.Misc, styles: "StyleManager", pad: int = 16, behind: str = "") -> None:
+    def __init__(self, parent: tk.Misc, styles: "StyleManager", pad: int = 16, behind: str = "",
+                 accent_top: str = "") -> None:
         """Set ``behind`` to a color name if the card is not on the window backdrop."""
         super().__init__(parent, highlightthickness=0, bd=0, takefocus=False)
         self.styles, self.pad, self.behind = styles, styles.px(pad), behind
+        self.accent_top = accent_top
         self.body = ttk.Frame(self)
         self.body.pack(fill=tk.BOTH, expand=True, padx=self.pad, pady=self.pad)
         self._corners: list[tk.PhotoImage] = []
@@ -174,7 +367,7 @@ class GlassCard(tk.Canvas):
         self.bind("<<ThemeChanged>>", self.redraw)
 
     def redraw(self, event: tk.Event | None = None) -> None:
-        """Repaint the ring around the body: sheen, border and corners."""
+        """Repaint the layered glass perimeter: sheen, inner bevel, border and corners."""
         width, height, colors = self.winfo_width(), self.winfo_height(), self.styles.get_colors()
         self.delete("all")
         self.configure(bg=colors["surface"])
@@ -182,16 +375,32 @@ class GlassCard(tk.Canvas):
             return
         radius = min(self.styles.px(14), width // 2, height // 2)
 
+        if self.styles.flat:
+            bw = max(2, self.styles.px(2))
+            self.create_rectangle(bw // 2, bw // 2, width - bw // 2 - 1, height - bw // 2 - 1,
+                                  outline=colors["edge"], width=bw, fill=colors["surface"])
+            return
+
+        sheen_band = max(self.pad, self.styles.px(22))
+
         def fill(row: float) -> str:
-            return mix(colors["surface"], colors["sheen"], (1 - min(1, row / self.pad)) ** 2)
+            return mix(colors["surface"], colors["sheen"], (1 - min(1, row / sheen_band)) ** 2.1)
 
         def edge(column: float, row: float) -> str:
-            # The light comes from the upper left, like the first backdrop glow.
-            light = (1 - row / height) ** 2 * (1 - .75 * abs(column / width - .22))
+            # Directional light from upper-left mirrors the top-left jade glow.
+            light = (1 - row / height) ** 1.9 * (1 - .72 * abs(column / width - .22))
             return mix(colors["edge"], colors["edge_hi"], light)
 
-        for row in range(1, self.pad):
+        for row in range(1, min(sheen_band, height - 1)):
             self.create_line(1, row, width - 1, row, fill=fill(row))
+
+        # Subtle inner glass chamfer hairline (1 px inside the outer border)
+        hair = mix(colors["surface"], colors.get("hairline", colors["edge"]), 0.55)
+        self.create_line(radius, 2, width - radius, 2, fill=mix(hair, colors["edge_hi"], 0.25))
+        self.create_line(2, radius, 2, height - radius, fill=hair)
+        self.create_line(width - 2, radius, width - 2, height - radius, fill=mix(colors["surface"], colors["bg"], 0.35))
+        self.create_line(radius, height - 2, width - radius, height - 2, fill=mix(colors["surface"], colors["bg"], 0.45))
+
         pieces = 32
         for i in range(pieces):
             x1, x2 = width * i / pieces, width * (i + 1) / pieces + 1
@@ -200,6 +409,12 @@ class GlassCard(tk.Canvas):
             self.create_line(x1, height - 1, x2, height - 1, fill=edge(x1, height))
             self.create_line(0, y1, 0, y2, fill=edge(0, y1))
             self.create_line(width - 1, y1, width - 1, y2, fill=edge(width, y1))
+
+        # Optional subtle luminous top accent bar for hero / locked / header cards
+        if self.accent_top and self.accent_top in colors and width > radius * 3:
+            bar_color = colors[self.accent_top]
+            inset_x = max(radius + self.styles.px(8), int(width * 0.06))
+            self.create_line(inset_x, 1, width - inset_x, 1, fill=mix(colors["edge_hi"], bar_color, 0.72), width=2)
 
         top = self.winfo_toplevel()
         left, above = self.winfo_rootx() - top.winfo_rootx(), self.winfo_rooty() - top.winfo_rooty()
@@ -251,14 +466,15 @@ class GlassDialog(tk.Toplevel):
     """Shared behavior of every dialog: backdrop, card, Escape, focus and placement."""
 
     def __init__(self, parent: tk.Misc, styles: "StyleManager", title: str,
-                 heading: str = "", hint: str = "", dial_width: int = 0) -> None:
+                 heading: str = "", hint: str = "", dial_width: int = 0,
+                 dial_mode: str = "unlock", accent_top: str = "") -> None:
         super().__init__(parent)
         self.withdraw()
         self.style_mgr = self.styles = styles
         self.title(f"PassKey | {title}")
         self.configure(bg=styles.get_colors()["bg"])
-        self.backdrop = Backdrop(self, styles, dial_width)
-        self.card = GlassCard(self, styles, pad=22)
+        self.backdrop = Backdrop(self, styles, dial_width, dial_mode=dial_mode)
+        self.card = GlassCard(self, styles, pad=22, accent_top=accent_top)
         margin = styles.px(16)
         self.card.pack(side=tk.RIGHT, fill=tk.BOTH, expand=True,
                        padx=(dial_width or margin, margin), pady=margin)

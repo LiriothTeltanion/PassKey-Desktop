@@ -40,9 +40,11 @@ from core.utils import (
 )
 
 from . import messages as messagebox
+from .desktop import VaultDial
 from .details import NOTES_WARNING, CredentialView
 from .generator import GeneratorPanel, StrengthMeter
 from .glass import GlassDialog
+from .icons import action_icon
 from .styles import StyleManager
 
 
@@ -73,24 +75,41 @@ class AuthDialog(GlassDialog):
             reason: Why the vault is locked, for example after inactivity.
         """
         creating = mode == "init"
-        dial = style_mgr.px(300)
-        fits = dial + style_mgr.px(430) <= parent.winfo_screenwidth()
+        dial = style_mgr.px(290)
+        fits = dial + style_mgr.px(420) <= parent.winfo_screenwidth()
         super().__init__(parent, style_mgr, "Create vault" if creating else "Unlock",
-                         dial_width=dial if fits else 0)
+                         dial_width=dial if fits else 0,
+                         dial_mode="init" if creating else "unlock",
+                         accent_top="accent" if creating else "brass")
         self.mode = mode
         self.result = "cancel"
         self.notice = ""
         self.resizable(False, False)
         px, form = style_mgr.px, self.body
 
-        ttk.Label(form, text="PASSKEY  ·  OFFLINE VAULT", style="Eyebrow.TLabel").pack(anchor=tk.W)
-        ttk.Label(form, text="Create your vault" if creating else "Unlock your vault",
-                  style="Display.TLabel").pack(anchor=tk.W, pady=(px(4), 0))
+        top_row = ttk.Frame(form)
+        top_row.pack(fill=tk.X)
+        ttk.Label(top_row, text="PASSKEY  ·  OFFLINE VAULT", style="Eyebrow.TLabel").pack(side=tk.LEFT)
+        pill_style = "PillUnlocked.TLabel" if creating else "PillLocked.TLabel"
+        pill_icon = action_icon(style_mgr, "key" if creating else "lock",
+                                "accent" if creating else "brass", 12)
+        ttk.Label(top_row, text=" NEW VAULT" if creating else " LOCKED",
+                  style=pill_style, image=pill_icon, compound=tk.LEFT).pack(side=tk.RIGHT)
+
+        heading_row = ttk.Frame(form)
+        heading_row.pack(fill=tk.X, pady=(px(5), 0))
+        if not fits:
+            VaultDial(heading_row, style_mgr, size=40, locked=not creating).pack(
+                side=tk.LEFT, padx=(0, px(10)))
+        ttk.Label(heading_row, text="Create your vault" if creating else "Unlock your vault",
+                  style="Display.TLabel").pack(side=tk.LEFT, anchor=tk.W)
+
         hint = (f"Use at least {MIN_MASTER_PASSWORD_LENGTH} characters. "
                 "Keep your master password safe. It cannot be recovered."
                 if creating else reason or "Enter your master password to open this local vault.")
         ttk.Label(form, text=hint, style="Hint.TLabel", wraplength=px(330), justify=tk.LEFT).pack(
-            anchor=tk.W, pady=(px(2), px(16)))
+            anchor=tk.W, pady=(px(3), px(10)))
+        ttk.Separator(form, orient=tk.HORIZONTAL).pack(fill=tk.X, pady=(0, px(12)))
 
         self.password_var = tk.StringVar(self)
         self.password_entry = self._field("Master password", self.password_var)
@@ -106,16 +125,19 @@ class AuthDialog(GlassDialog):
         self.strength_meter = None
         if creating:
             self.strength_meter = StrengthMeter(form, style_mgr)
-            self.strength_meter.pack(fill=tk.X, pady=(px(8), 0))
+            self.strength_meter.pack(fill=tk.X, pady=(px(6), 0))
 
         # Reserve the line, so the window does not jump when a message appears.
         self.status_label = ttk.Label(form, style="Error.TLabel", wraplength=px(330), justify=tk.LEFT)
-        self.status_label.pack(anchor=tk.W, pady=(px(10), 0))
+        self.status_label.pack(anchor=tk.W, pady=(px(8), 0))
 
         actions = ttk.Frame(form)
-        actions.pack(fill=tk.X, pady=(px(10), 0))
-        self.submit_button = ttk.Button(actions, text="Create vault" if creating else "Unlock vault",
-                                        style="Action.TButton", command=self._on_ok)
+        actions.pack(fill=tk.X, pady=(px(8), 0))
+        cta_icon = action_icon(style_mgr, "key" if creating else "unlock", "button_fg", 14)
+        self.submit_button = ttk.Button(
+            actions, text=" Create vault" if creating else " Unlock vault",
+            style="Action.TButton", image=cta_icon, compound=tk.LEFT, command=self._on_ok,
+        )
         self.submit_button.pack(side=tk.LEFT, fill=tk.X, expand=True)
         self.cancel_button = ttk.Button(actions, text="Quit", command=self._on_cancel)
         self.cancel_button.pack(side=tk.RIGHT, padx=(px(10), 0))
@@ -147,7 +169,7 @@ class AuthDialog(GlassDialog):
         ttk.Label(self.body, text=label, style="Field.TLabel").pack(anchor=tk.W)
         entry = ttk.Entry(self.body, textvariable=variable, show="*", width=36, exportselection=False,
                           font=self.style_mgr.get_font("monospace"))
-        entry.pack(fill=tk.X, pady=(px(5), px(9)))
+        entry.pack(fill=tk.X, pady=(px(4), px(7)))
         entry.bind("<Return>", lambda event: self._on_ok())
         entry.bind("<KeyRelease>", self._check_caps_lock)
         return entry
@@ -261,7 +283,7 @@ class AddEditDialog(GlassDialog):
             credential: Existing credential dict (edit mode), or None (add mode).
         """
         title = "Edit credential" if credential else "Add credential"
-        super().__init__(parent, style_mgr, title, title)
+        super().__init__(parent, style_mgr, title, title, accent_top="accent")
         self.credential = credential
         self.is_edit_mode = credential is not None
         self.result = "cancel"
@@ -271,7 +293,11 @@ class AddEditDialog(GlassDialog):
         
         footer = ttk.Frame(self.body)
         footer.pack(side=tk.BOTTOM, fill=tk.X, pady=(px(14), 0))
-        self.save_button = ttk.Button(footer, text="Save", style="Action.TButton", command=self._on_save)
+        self.save_button = ttk.Button(
+            footer, text=" Save", style="Action.TButton",
+            image=action_icon(style_mgr, "check", "button_fg", 14),
+            compound=tk.LEFT, command=self._on_save,
+        )
         self.save_button.pack(side=tk.RIGHT)
         self.cancel_button = ttk.Button(footer, text="Cancel", command=self._on_cancel)
         self.cancel_button.pack(side=tk.RIGHT, padx=(0, px(8)))
@@ -293,7 +319,11 @@ class AddEditDialog(GlassDialog):
         row = ttk.Frame(form)
         row.pack(fill=tk.X, pady=(px(10), px(4)))
         ttk.Label(row, text="Password", style="Field.TLabel").pack(side=tk.LEFT)
-        self.show_button = ttk.Button(row, text="Show", style="Small.TButton", command=self._toggle_password)
+        self.show_button = ttk.Button(
+            row, text=" Show", style="Small.TButton",
+            image=action_icon(style_mgr, "eye", "fg", 13), compound=tk.LEFT,
+            command=self._toggle_password,
+        )
         self.show_button.pack(side=tk.RIGHT)
         self.password_entry = ttk.Entry(form, textvariable=self.password_var, show="*",
                                         font=style_mgr.get_font("monospace"))
@@ -422,7 +452,10 @@ class AddEditDialog(GlassDialog):
         """Toggles password visibility."""
         hidden = self.password_entry.cget("show") == "*"
         self.password_entry.configure(show="" if hidden else "*")
-        self.show_button.configure(text="Hide" if hidden else "Show")
+        self.show_button.configure(
+            text=" Hide" if hidden else " Show",
+            image=action_icon(self.style_mgr, "eye_off" if hidden else "eye", "fg", 13),
+        )
     
     def _on_generated(self, secret: str, rating: tuple) -> None:
         """Fills the form with a generated secret and its real strength."""
@@ -493,7 +526,7 @@ class DetailDialog(GlassDialog):
             on_favorite_toggle: Callback of the Favorite button, or None to hide it.
             on_copy: Application-owned copy and expiry handler.
         """
-        super().__init__(parent, style_mgr, "Details")
+        super().__init__(parent, style_mgr, "Details", accent_top="accent")
         self.credential_id = credential_id
         self.on_copy = on_copy
         px = style_mgr.px
@@ -563,7 +596,7 @@ class SettingsDialog(GlassDialog):
             style_mgr: StyleManager instance.
             on_apply: Callback when settings are applied.
         """
-        super().__init__(parent, style_mgr, "Settings", "Settings")
+        super().__init__(parent, style_mgr, "Settings", "Settings", accent_top="accent")
         self.on_apply = on_apply
         self.config_store = get_config()
         px, read = style_mgr.px, self.config_store.get
@@ -601,7 +634,11 @@ class SettingsDialog(GlassDialog):
         
         buttons = ttk.Frame(self.body)
         buttons.pack(fill=tk.X, pady=(px(18), 0))
-        ttk.Button(buttons, text="Apply", style="Action.TButton", command=self._on_apply_click).pack(side=tk.RIGHT)
+        ttk.Button(
+            buttons, text=" Apply", style="Action.TButton",
+            image=action_icon(style_mgr, "check", "button_fg", 14),
+            compound=tk.LEFT, command=self._on_apply_click,
+        ).pack(side=tk.RIGHT)
         ttk.Button(buttons, text="Cancel", command=self.close).pack(side=tk.RIGHT, padx=(0, px(8)))
         self.present(focus=theme, width=px(500))
     
@@ -646,7 +683,7 @@ class DiagnosticsDialog(GlassDialog):
             style_mgr: StyleManager instance.
         """
         super().__init__(parent, style_mgr, "Diagnostics", "Diagnostics",
-                         "Contains file paths and counts, no passwords.")
+                         "Contains file paths and counts, no passwords.", accent_top="accent")
         px, colors = style_mgr.px, style_mgr.get_colors()
         close = ttk.Button(self.body, text="Close", command=self.close)
         close.pack(side=tk.BOTTOM, anchor=tk.E, pady=(px(14), 0))
@@ -747,7 +784,7 @@ class BackupRestoreDialog(GlassDialog):
             parent: Parent window.
             style_mgr: StyleManager instance.
         """
-        super().__init__(parent, style_mgr, "Backup and restore", "Backup and restore")
+        super().__init__(parent, style_mgr, "Backup and restore", "Backup and restore", accent_top="accent")
         px = style_mgr.px
         
         def section(title: str, text: str) -> None:
@@ -757,7 +794,11 @@ class BackupRestoreDialog(GlassDialog):
         
         section("Create a backup", "Saves every entry, notes included, in one file encrypted "
                                    "with your master password.")
-        export = ttk.Button(self.body, text="Create backup", style="Action.TButton", command=self._on_export)
+        export = ttk.Button(
+            self.body, text=" Create backup", style="Action.TButton",
+            image=action_icon(style_mgr, "backup", "button_fg", 14),
+            compound=tk.LEFT, command=self._on_export,
+        )
         export.pack(anchor=tk.W)
         section("Restore a backup", "Use the master password the vault had when the file was created.")
         self.restore_mode_var = tk.StringVar(self, "merge")

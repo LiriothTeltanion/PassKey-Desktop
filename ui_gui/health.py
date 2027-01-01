@@ -11,6 +11,7 @@ from typing import Any
 from core.audit import generate_audit_report
 
 from .glass import GlassDialog
+from .icons import action_icon
 from .styles import StyleManager, configure_tag_alternating_rows
 
 STRENGTH_TONES = (("Very Weak", "error"), ("Weak", "error"), ("Fair", "warning"),
@@ -105,7 +106,7 @@ class HealthDialog(GlassDialog):
             "Weak": sum(1 for item in self.issues if item["weak"]),
             "Reused": sum(1 for item in self.issues if item["shared_with"]),
         }
-        super().__init__(parent, styles, "Vault health")
+        super().__init__(parent, styles, "Vault health", accent_top="accent")
         px = styles.px
         self._build_actions()
         self._build_summary(health["score"])
@@ -137,13 +138,21 @@ class HealthDialog(GlassDialog):
                   style="Hint.TLabel").pack(anchor=tk.W, pady=(px(2), px(12)))
         tiles = ttk.Frame(text)
         tiles.pack(fill=tk.X)
+        tile_bg = colors.get("inset", colors["quiet"]) if not self.styles.flat else colors["quiet"]
         for column, (name, value) in enumerate(self.metrics.items()):
             tiles.columnconfigure(column, weight=1, uniform="metric")
-            tile = tk.Frame(tiles, bg=colors["quiet"], highlightthickness=1,
-                            highlightbackground=colors["edge"], padx=px(12), pady=px(6))
+            tile = tk.Frame(tiles, bg=tile_bg, highlightthickness=1,
+                            highlightbackground=colors["edge"], padx=px(12), pady=px(7))
             tile.grid(row=0, column=column, sticky="ew", padx=(0 if column == 0 else px(10), 0))
+            accent_bar_color = colors["accent"]
+            if name == "Weak":
+                accent_bar_color = colors["error"] if value else colors["edge"]
+            elif name == "Reused":
+                accent_bar_color = colors["warning"] if value else colors["edge"]
+            if not self.styles.flat:
+                tk.Frame(tile, bg=accent_bar_color, height=max(2, px(2))).pack(fill=tk.X, pady=(0, px(5)))
             for label, font, ink in ((str(value), "title", "fg"), (name, "small", "fg_secondary")):
-                tk.Label(tile, text=label, font=self.styles.get_font(font), bg=colors["quiet"],
+                tk.Label(tile, text=label, font=self.styles.get_font(font), bg=tile_bg,
                          fg=colors[ink]).pack(anchor=tk.W)
 
     def _build_issues(self) -> None:
@@ -187,8 +196,11 @@ class HealthDialog(GlassDialog):
         row = ttk.Frame(self.body)
         row.pack(side=tk.BOTTOM, fill=tk.X, pady=(px(16), 0))
         self.close_button = ttk.Button(row, text="Close", command=self.close)
-        self.edit_button = ttk.Button(row, text="Change password", style="Action.TButton",
-                                      command=self.choose)
+        self.edit_button = ttk.Button(
+            row, text=" Change password", style="Action.TButton",
+            image=action_icon(self.styles, "edit", "button_fg", 14),
+            compound=tk.LEFT, command=self.choose,
+        )
         if self.issues and self.editable:
             self.edit_button.pack(side=tk.RIGHT, padx=(px(8), 0))
         self.close_button.pack(side=tk.RIGHT)
