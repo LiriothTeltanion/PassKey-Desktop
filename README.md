@@ -50,6 +50,8 @@ Service icons are drawn locally from the category or service name. The same mark
 
 ## The desktop app
 
+<picture><source media="(prefers-reduced-motion: reduce)" srcset="./assets/readme/sections/vault-still.svg" /><img src="./assets/readme/sections/vault.svg" width="100%" alt="A locked archive with a search field and separate fictional entries; a selected entry remains masked." /></picture>
+
 The earlier release screenshots below document the same workflows before the visual update.
 
 ![PassKey desktop with eight fictional entries, a masked detail panel, selection actions and the auto-lock clock](docs/screenshots/workspace-actions.png)
@@ -104,6 +106,8 @@ All screenshots show made-up entries.
 
 ## How the encryption works
 
+<picture><source media="(prefers-reduced-motion: reduce)" srcset="./assets/readme/sections/encryption-still.svg" /><img src="./assets/readme/sections/encryption.svg" width="100%" alt="A password token and a random salt feed a key; the key connects to an encrypted vault." /></picture>
+
 ```mermaid
 flowchart LR
     M[Master password] --> K[PBKDF2-HMAC-SHA256<br/>600,000 iterations]
@@ -143,6 +147,8 @@ Use `main_cli.py` for the command line. On Windows, `run_gui.bat` and `run_cli.b
 The first start asks you to create a master password of at least 12 characters. **It cannot be recovered.** The vault is saved in `data/`, which Git ignores.
 
 ## Run the tests
+
+<picture><source media="(prefers-reduced-motion: reduce)" srcset="./assets/readme/sections/verification-still.svg" /><img src="./assets/readme/sections/verification.svg" width="100%" alt="A fictional vault surrounded by automated checks of locking, interrupted writes and backup recovery." /></picture>
 
 ```powershell
 .venv\Scripts\python -m unittest discover -s tests
